@@ -18,6 +18,7 @@ const GRUPOS = [
       { href: "/", rotulo: "Painel por LP", icone: "painel" },
       { href: "/visao-geral", rotulo: "Visão geral", icone: "comparar" },
       { href: "/relatorios", rotulo: "Relatórios", icone: "relatorios" },
+      { href: "/clarity", rotulo: "Clarity", icone: "olho" },
     ],
   },
   {

@@ -84,6 +84,12 @@
  * que saem pra outro domínio, junto do relinq_visitor). O servidor classifica
  * em canal + fonte (ex: "Busca orgânica · Google", "IA · ChatGPT",
  * "Rede social · Instagram", "Site Relinq · Relinq Beauty") — ver lib/origem.js.
+ *
+ * MICROSOFT CLARITY (automático): o tracker também carrega o Clarity
+ * (gravação de sessões e mapas de calor), com as tags relinq_site e
+ * relinq_visitor em cada sessão e os eventos do tracker repassados como
+ * eventos do Clarity. Pra desligar numa LP: data-clarity="off" no <script>.
+ * Os números agregados aparecem na aba /clarity do painel.
  */
 (function () {
   var scriptTag = document.currentScript;
@@ -132,6 +138,64 @@
   } catch (e) {
     // localStorage pode estar bloqueado (modo privado, etc.) — segue sem persistir
     visitorId = visitorDaUrl || "v_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 10);
+  }
+
+  // --- Microsoft Clarity (gravação de sessões e mapas de calor) ---
+  // Carrega o Clarity junto com o tracker, então toda LP que tem o tracker
+  // passa a ser gravada sem precisar colar outro script. Cada sessão leva as
+  // tags "relinq_site" (slug da LP) e "relinq_visitor" (o mesmo ID da
+  // Jornada no painel): no Clarity, filtre por Tags personalizadas pra achar
+  // a gravação de uma LP ou de uma pessoa específica.
+  // Pra desligar numa LP: data-clarity="off" no <script> do tracker.
+  // Se a página já carrega o próprio Clarity, o tracker não carrega outro:
+  // só acrescenta as tags no que já existe.
+  var CLARITY_PROJETO = "zqir98b6vc";
+  var clarityLigado = (function iniciarClarity() {
+    var opcao = (scriptTag.getAttribute("data-clarity") || "").toLowerCase();
+    if (opcao === "off" || opcao === "false" || opcao === "0") return false;
+    try {
+      if (typeof window.clarity !== "function") {
+        (function (c, l, a, r, i, t, y) {
+          c[a] =
+            c[a] ||
+            function () {
+              (c[a].q = c[a].q || []).push(arguments);
+            };
+          t = l.createElement(r);
+          t.async = 1;
+          t.src = "https://www.clarity.ms/tag/" + i;
+          y = l.getElementsByTagName(r)[0];
+          y.parentNode.insertBefore(t, y);
+        })(window, document, "clarity", "script", CLARITY_PROJETO);
+      }
+      window.clarity("identify", visitorId, undefined, undefined, visitorId);
+      window.clarity("set", "relinq_visitor", visitorId);
+      window.clarity("set", "relinq_site", site);
+      return true;
+    } catch (e) {
+      return false; // Clarity nunca pode quebrar o tracker nem a LP
+    }
+  })();
+
+  // Repassa os eventos do tracker pro Clarity ("Eventos inteligentes" lá),
+  // pra filtrar gravações por "quem clicou no WhatsApp", "quem converteu"...
+  // Os eventos contínuos (rolagem, tempo, progresso de vídeo) ficam de fora
+  // porque o Clarity já mede isso sozinho. Conversão e cliques pedem
+  // prioridade de gravação ("upgrade"), que só faz diferença se o projeto
+  // passar de 100 mil sessões/dia e o Clarity começar a amostrar.
+  var CLARITY_SEM_EVENTO = { visita: 1, scroll_profundidade: 1, tempo_pagina: 1, video_progress: 1 };
+
+  function repassarAoClarity(evento) {
+    if (!clarityLigado || !evento || CLARITY_SEM_EVENTO[evento]) return;
+    try {
+      window.clarity("event", evento);
+      if (evento === "conversao") {
+        window.clarity("set", "relinq_conversao", "sim");
+        window.clarity("upgrade", "conversao");
+      } else if (evento.indexOf("clique_") === 0) {
+        window.clarity("upgrade", evento);
+      }
+    } catch (e) {}
   }
 
   // --- Propaga o mesmo visitor_id pra links que saem pra OUTRO domínio ---
@@ -230,6 +294,7 @@
   }
 
   function enviarPayload(payload) {
+    repassarAoClarity(payload.evento);
     if (navigator.sendBeacon) {
       var blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
       navigator.sendBeacon(apiUrl, blob);
