@@ -15,6 +15,7 @@ import nomeFuso from "../components/nomeFuso";
 import { nomeEstado, nomeCidade } from "../components/geo";
 import { metaDoEscopo, resumoDaMeta } from "../lib/perfil";
 import { lerSiteInicial, salvarSite, lerPeriodoInicial, salvarPeriodo } from "../lib/filtroUrl";
+import { buscarJson } from "../lib/buscarJson";
 import Ajuda from "../components/Ajuda";
 import AJUDA from "../lib/ajuda";
 
@@ -181,12 +182,15 @@ export default function Dashboard() {
   const router = useRouter();
 
   const [sites, setSites] = useState([]);
+  const [sitesCarregados, setSitesCarregados] = useState(false);
+  const [erroSites, setErroSites] = useState("");
   const [siteSelecionado, setSiteSelecionado] = useState("");
   const [secoesFechadas, setSecoesFechadas] = useState({});
   const [visualizacoes, setVisualizacoes] = useState({});
   const [tipoDetalhamento, setTipoDetalhamento] = useState("clique_whatsapp");
   const [filtroCliquesLP, setFiltroCliquesLP] = useState("todas");
   const [statsCliquesLP, setStatsCliquesLP] = useState(null);
+  const [erroCliquesLP, setErroCliquesLP] = useState("");
 
   function vizAtual(id) {
     return visualizacoes[id] || "tabela";
@@ -206,6 +210,7 @@ export default function Dashboard() {
   );
   const [dataFim, setDataFim] = useState(new Date().toISOString().slice(0, 10));
   const [stats, setStats] = useState(null);
+  const [erroStats, setErroStats] = useState("");
   const [carregando, setCarregando] = useState(false);
   const [periodoHidratado, setPeriodoHidratado] = useState(false);
 
@@ -238,12 +243,11 @@ export default function Dashboard() {
   );
 
   useEffect(function () {
-    fetch("/api/sites")
-      .then(function (r) {
-        return r.json();
-      })
+    buscarJson("/api/sites")
       .then(function (dados) {
         setSites(dados);
+        setErroSites("");
+        setSitesCarregados(true);
         var slugPreferido = router.query.site || lerSiteInicial(router.query);
         if (
           slugPreferido &&
@@ -253,6 +257,9 @@ export default function Dashboard() {
         } else if (dados.length > 0) {
           setSiteSelecionado(dados[0].slug);
         }
+      })
+      .catch(function (e) {
+        setErroSites(e.message);
       });
   }, [router.query.site]);
 
@@ -260,10 +267,16 @@ export default function Dashboard() {
     function () {
       if (!siteSelecionado) return;
       var primeiraCarga = true;
+      var cancelado = false;
+
+      // Filtro novo: descarta os números do filtro anterior pra não
+      // mostrá-los como se fossem deste, caso a primeira leitura falhe.
+      setStats(null);
+      setErroStats("");
 
       function carregarStats() {
         if (primeiraCarga) setCarregando(true);
-        fetch(
+        buscarJson(
           "/api/stats?site=" +
             siteSelecionado +
             "&inicio=" +
@@ -271,11 +284,16 @@ export default function Dashboard() {
             "&fim=" +
             dataFim
         )
-          .then(function (r) {
-            return r.json();
-          })
           .then(function (dados) {
+            if (cancelado) return;
             setStats(dados);
+            setErroStats("");
+          })
+          .catch(function (e) {
+            if (!cancelado) setErroStats(e.message);
+          })
+          .finally(function () {
+            if (cancelado) return;
             setCarregando(false);
             primeiraCarga = false;
           });
@@ -285,6 +303,7 @@ export default function Dashboard() {
       var intervalo = setInterval(carregarStats, 10000); // atualiza sozinho a cada 10s
 
       return function () {
+        cancelado = true;
         clearInterval(intervalo);
       };
     },
@@ -306,19 +325,25 @@ export default function Dashboard() {
 
   useEffect(
     function () {
+      setErroCliquesLP("");
       if (siteSelecionado !== "todas" || filtroCliquesLP === "todas") {
         setStatsCliquesLP(null);
         return;
       }
-      fetch(
+      var cancelado = false;
+      setStatsCliquesLP(null);
+      buscarJson(
         "/api/stats?site=" + filtroCliquesLP + "&inicio=" + dataInicio + "&fim=" + dataFim
       )
-        .then(function (r) {
-          return r.json();
-        })
         .then(function (dados) {
-          setStatsCliquesLP(dados);
+          if (!cancelado) setStatsCliquesLP(dados);
+        })
+        .catch(function (e) {
+          if (!cancelado) setErroCliquesLP(e.message);
         });
+      return function () {
+        cancelado = true;
+      };
     },
     [siteSelecionado, filtroCliquesLP, dataInicio, dataFim]
   );
@@ -384,7 +409,7 @@ export default function Dashboard() {
           return s.slug === siteSelecionado;
         })[0] || null
       : null;
-  const corPrincipal = siteAtual ? corDaLP(siteAtual) : "#6366f1";
+  const corPrincipal = siteAtual ? corDaLP(siteAtual) : "#5e6ad2";
   // Meta da LP escolhida (ou a meta em comum, em "todas as LPs"). Sem meta: modo automático.
   const metaKey = metaDoEscopo(sites, siteAtual);
   const dm = metaKey && k ? resumoDaMeta(metaKey, k) : null;
@@ -404,7 +429,8 @@ export default function Dashboard() {
   }
 
   var termoBusca = buscaCliques.trim().toLowerCase();
-  var baseCliques = statsCliquesLP || stats;
+  // Se a LP filtrada falhou, não mostra os números de todas as LPs no lugar.
+  var baseCliques = erroCliquesLP ? null : statsCliquesLP || stats;
   var cliquesPorTipoFiltrado =
     baseCliques && termoBusca
       ? baseCliques.cliquesPorTipo.filter(function (c) {
@@ -458,7 +484,14 @@ export default function Dashboard() {
       }
       filtro={{ site: siteSelecionado, inicio: dataInicio, fim: dataFim }}
     >
-      {sites.length === 0 ? (
+      {sites.length === 0 && erroSites ? (
+        <EstadoVazio
+          titulo="Não foi possível carregar as LPs"
+          texto={erroSites + ". Tente recarregar a página em instantes."}
+        />
+      ) : sites.length === 0 && !sitesCarregados ? (
+        <Esqueleto cartoes={6} />
+      ) : sites.length === 0 ? (
         <EstadoVazio
           titulo="Nenhuma LP cadastrada ainda"
           texto="Cadastre a primeira LP e cole o script do tracker nela. Os números aparecem aqui assim que chegar o primeiro evento."
@@ -521,6 +554,12 @@ export default function Dashboard() {
           </div>
           </div>
 
+          {erroStats && (
+            <p className="login-erro" role="alert">
+              Não foi possível atualizar agora ({erroStats}).{stats ? " Mostrando a última leitura." : ""}
+            </p>
+          )}
+
           {carregando && <Esqueleto cartoes={6} />}
 
           {!carregando && stats && (
@@ -547,7 +586,7 @@ export default function Dashboard() {
                     destaque="Meta"
                     rotulo={dm.rotuloContagem}
                     valor={dm.contagem === null ? "—" : fmtN(dm.contagem)}
-                    acento="#14b8a6"
+                    acento="#34a99a"
                     secundario={dm.medida ? null : "abertura ainda não medida"}
                     serie={dm.medida ? serieDe(stats, dm.chaveSerie) : null}
                     rodape={
@@ -562,7 +601,7 @@ export default function Dashboard() {
                     destaque="Meta"
                     rotulo={dm.rotuloTaxa}
                     valor={dm.taxa === null ? "—" : fmtPct1(dm.taxa)}
-                    acento="#14b8a6"
+                    acento="#34a99a"
                     secundario={dm.notaTaxa}
                     rodape={
                       kAnt && dmAnt && dm.medida && dm.taxa !== null && dmAnt.taxa !== null && (
@@ -575,7 +614,7 @@ export default function Dashboard() {
                   <CartaoKpi
                     rotulo="Clicaram no WhatsApp"
                     valor={fmtN(k.whatsappCliques)}
-                    acento="#06b6d4"
+                    acento="#3a9fd0"
                     secundario="visitantes únicos (clique duplo conta uma vez)"
                     serie={serieDe(stats, "whatsappCliques")}
                     rodape={kAnt && <RodapeDelta rotulo={rotuloAntes} atual={k.whatsappCliques} anterior={kAnt.whatsappCliques} formatar={fmtN} />}
@@ -584,7 +623,7 @@ export default function Dashboard() {
                 <CartaoKpi
                   rotulo="Cliques (todos os tipos)"
                   valor={fmtN(k.cliques)}
-                  acento="#f59e0b"
+                  acento="#e0a43a"
                   serie={serieDe(stats, "cliques")}
                   rodape={kAnt && <RodapeDelta rotulo={rotuloAntes} atual={k.cliques} anterior={kAnt.cliques} formatar={fmtN} />}
                 />
@@ -594,7 +633,7 @@ export default function Dashboard() {
                   <CartaoKpi
                     rotulo="Conversões"
                     valor={fmtN(k.conversoes)}
-                    acento="#22c55e"
+                    acento="#3fb67b"
                     serie={serieDe(stats, "conversoes")}
                     rodape={kAnt && <RodapeDelta rotulo={rotuloAntes} atual={k.conversoes} anterior={kAnt.conversoes} formatar={fmtN} />}
                   />
@@ -603,7 +642,7 @@ export default function Dashboard() {
                   <CartaoKpi
                     rotulo="Quizzes finalizados"
                     valor={fmtN(k.quizzes)}
-                    acento="#38bdf8"
+                    acento="#5aaee0"
                     serie={serieDe(stats, "quizzes")}
                     rodape={kAnt && <RodapeDelta rotulo={rotuloAntes} atual={k.quizzes} anterior={kAnt.quizzes} formatar={fmtN} />}
                   />
@@ -621,7 +660,7 @@ export default function Dashboard() {
                   <CartaoKpi
                     rotulo="Cards criados"
                     valor={fmtN(k.cards)}
-                    acento="#14b8a6"
+                    acento="#34a99a"
                     serie={serieDe(stats, "cards")}
                     rodape={kAnt && <RodapeDelta rotulo={rotuloAntes} atual={k.cards} anterior={kAnt.cards} formatar={fmtN} />}
                   />
@@ -630,7 +669,7 @@ export default function Dashboard() {
                   <CartaoKpi
                     rotulo={<>Taxa de cards<Ajuda texto={AJUDA.taxaCards} /></>}
                     valor={fmtPct1(k.taxaCards)}
-                    acento="#14b8a6"
+                    acento="#34a99a"
                     secundario="dos visitantes únicos"
                     rodape={kAnt && <RodapePP rotulo={rotuloAntes} atual={k.taxaCards} anterior={kAnt.taxaCards} />}
                   />
@@ -639,20 +678,20 @@ export default function Dashboard() {
                   <CartaoKpi
                     rotulo={<>Taxa de conversão<Ajuda texto={AJUDA.taxaConversao} /></>}
                     valor={fmtPct1(k.taxaConversao)}
-                    acento="#22c55e"
+                    acento="#3fb67b"
                     rodape={kAnt && <RodapePP rotulo={rotuloAntes} atual={k.taxaConversao} anterior={kAnt.taxaConversao} />}
                   />
                 )}
                 <CartaoKpi
                   rotulo={<>Taxa de rejeição<Ajuda texto={AJUDA.rejeicao} /></>}
                   valor={fmtPct1(k.taxaRejeicao)}
-                  acento="#f43f5e"
+                  acento="#e5607a"
                   rodape={kAnt && <RodapePP rotulo={rotuloAntes} atual={k.taxaRejeicao} anterior={kAnt.taxaRejeicao} invertido />}
                 />
                 <CartaoKpi
                   rotulo={<>Tempo médio na página<Ajuda texto={AJUDA.tempoNaPagina} /></>}
                   valor={fmtTempo(k.tempo)}
-                  acento="#a78bfa"
+                  acento="#9a86ec"
                   rodape={kAnt && <RodapeDelta rotulo={rotuloAntes} atual={k.tempo} anterior={kAnt.tempo} formatar={fmtTempo} />}
                 />
               </div>
@@ -698,6 +737,7 @@ export default function Dashboard() {
                 <Geografia geo={stats.geografia} totalVisitantes={k.visitantes} />
               </Secao>
 
+              <div className="grade-2">
               <Secao
                 id="cliques"
                 titulo="Cliques por tipo"
@@ -741,6 +781,11 @@ export default function Dashboard() {
                   </div>
                 }
               >
+                {erroCliquesLP && (
+                  <p className="login-erro" role="alert">
+                    Não foi possível carregar os cliques dessa LP ({erroCliquesLP}).
+                  </p>
+                )}
                 {(function () {
                   var dadosGrafico = cliquesPorTipoFiltrado.map(function (c) {
                     return { rotulo: nomeAmigavelEvento(c.tipo_evento), total: c.total };
@@ -801,6 +846,9 @@ export default function Dashboard() {
                 </Secao>
               )}
 
+              </div>
+
+              <div className="grade-2">
               <Secao
                 id="scroll"
                 titulo="Profundidade de rolagem"
@@ -822,7 +870,7 @@ export default function Dashboard() {
                   var v = vizAtual("scroll");
                   if (v === "pizza") return <GraficoPizzaGenerico dados={dadosGrafico} />;
                   if (v === "colunas") return <GraficoColunasGenerico dados={dadosGrafico} />;
-                  if (v === "barras") return <GraficoBarrasHorizontais dados={dadosGrafico} cor="#a78bfa" />;
+                  if (v === "barras") return <GraficoBarrasHorizontais dados={dadosGrafico} cor="#9a86ec" />;
                   return (
                     <TabelaScroll
                       scrollProfundidade={stats.engajamento.scrollProfundidade}
@@ -847,6 +895,9 @@ export default function Dashboard() {
                 )}
               </Secao>
 
+              </div>
+
+              <div className="grade-2">
               <Secao
                 id="campanha"
                 titulo="Por campanha (utm_campaign)"
@@ -875,6 +926,8 @@ export default function Dashboard() {
                   <TabelaAgrupada dados={criativoAgrupado} detalhamento={detalhamentoPorCriativo} />
                 )}
               </Secao>
+
+              </div>
 
               {stats.video && stats.video.plays.length > 0 && (
                 <Secao id="video" titulo="Vídeo (VSL)" aberta={!secoesFechadas.video} aoAlternar={alternarSecao}>
@@ -979,11 +1032,11 @@ function GraficoPizza({ porDispositivo, totalVisitas }) {
   }
 
   var cores = {
-    desktop: "#6366f1",
-    mobile: "#06b6d4",
-    tablet: "#f59e0b",
-    app_ios: "#a855f7",
-    app_android: "#22c55e",
+    desktop: "#5e6ad2",
+    mobile: "#3a9fd0",
+    tablet: "#e0a43a",
+    app_ios: "#a06ce0",
+    app_android: "#3fb67b",
     desconhecido: "#64748b",
   };
 
@@ -1208,13 +1261,13 @@ function SeletorVisualizacao({ id, valor, aoMudar, opcoes }) {
 }
 
 var PALETA_GENERICA = [
-  "#6366f1",
-  "#06b6d4",
-  "#f59e0b",
-  "#22c55e",
-  "#f43f5e",
-  "#a78bfa",
-  "#38bdf8",
+  "#5e6ad2",
+  "#3a9fd0",
+  "#e0a43a",
+  "#3fb67b",
+  "#e5607a",
+  "#9a86ec",
+  "#5aaee0",
   "#facc15",
   "#fb7185",
   "#34d399",
@@ -1337,8 +1390,8 @@ function GraficoColunasGenerico({ dados }) {
     <svg viewBox={"0 0 " + largura + " " + altura} style={{ width: "100%", height: "auto", display: "block" }}>
       <defs>
         <linearGradient id="col-generico-grad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#6366f1" stopOpacity="1" />
-          <stop offset="100%" stopColor="#6366f1" stopOpacity="0.55" />
+          <stop offset="0%" stopColor="#5e6ad2" stopOpacity="1" />
+          <stop offset="100%" stopColor="#5e6ad2" stopOpacity="0.55" />
         </linearGradient>
         <filter id="sombra-coluna-generica" x="-50%" y="-50%" width="200%" height="200%">
           <feDropShadow dx="0" dy="2" stdDeviation="3" floodColor="#000" floodOpacity="0.35" />
@@ -1408,7 +1461,7 @@ function GraficoBarrasHorizontais({ dados, cor }) {
     return <p className="vazio">Sem dados nesse período.</p>;
   }
 
-  var corBarra = cor || "#6366f1";
+  var corBarra = cor || "#5e6ad2";
   var maxValor = Math.max(
     1,
     ...dados.map(function (d) {
@@ -1444,9 +1497,9 @@ function GraficoBarrasAgrupadasH({ dados }) {
   }
 
   var series = [
-    { chave: "visita", cor: "#6366f1", nome: "Visitas" },
-    { chave: "cliques", cor: "#f59e0b", nome: "Cliques" },
-    { chave: "conversao", cor: "#22c55e", nome: "Conversões" },
+    { chave: "visita", cor: "#5e6ad2", nome: "Visitas" },
+    { chave: "cliques", cor: "#e0a43a", nome: "Cliques" },
+    { chave: "conversao", cor: "#3fb67b", nome: "Conversões" },
   ];
 
   var maxValor = Math.max(
@@ -1505,9 +1558,9 @@ function GraficoColunas({ serieDiaria }) {
   });
 
   var series = [
-    { chave: "visita", cor: "#6366f1", nome: "Visitas" },
-    { chave: "cliques", cor: "#f59e0b", nome: "Cliques" },
-    { chave: "conversao", cor: "#22c55e", nome: "Conversões" },
+    { chave: "visita", cor: "#5e6ad2", nome: "Visitas" },
+    { chave: "cliques", cor: "#e0a43a", nome: "Cliques" },
+    { chave: "conversao", cor: "#3fb67b", nome: "Conversões" },
   ];
 
   var largura = 1200;
@@ -1755,15 +1808,15 @@ function Funil({ funil, meta }) {
   if (meta === "whatsapp") {
     // Visitou -> clicou no WhatsApp -> WhatsApp abriu de verdade
     etapas = [
-      { nome: "Visitaram a página", n: funil.visitantes, cor: "#6366f1" },
-      { nome: "Clicaram no WhatsApp", n: funil.comCliqueWhatsapp || 0, cor: "#06b6d4" },
+      { nome: "Visitaram a página", n: funil.visitantes, cor: "#5e6ad2" },
+      { nome: "Clicaram no WhatsApp", n: funil.comCliqueWhatsapp || 0, cor: "#3a9fd0" },
     ];
     if (funil.whatsappVerificados > 0) {
       // A % desta etapa é sobre quem teve a abertura MEDIDA (não sobre todos que clicaram).
       etapas.push({
         nome: "Abriram o WhatsApp",
         n: funil.whatsappAbriram || 0,
-        cor: "#22c55e",
+        cor: "#3fb67b",
         passoFixo: (funil.whatsappAbriram / funil.whatsappVerificados) * 100,
         textoPasso: "dos que tiveram a abertura medida",
       });
@@ -1777,12 +1830,12 @@ function Funil({ funil, meta }) {
     }
   } else {
     etapas = [
-      { nome: "Visitaram a página", n: funil.visitantes, cor: "#6366f1" },
-      { nome: "Clicaram em algum botão", n: funil.comClique, cor: "#06b6d4" },
+      { nome: "Visitaram a página", n: funil.visitantes, cor: "#5e6ad2" },
+      { nome: "Clicaram em algum botão", n: funil.comClique, cor: "#3a9fd0" },
     ];
     // Com meta, a etapa da meta aparece sempre (mesmo zerada); sem meta, só quando existe.
-    if (meta === "card_criado" || funil.comCard > 0) etapas.push({ nome: "Criaram um card", n: funil.comCard, cor: "#14b8a6" });
-    if (meta === "conversao" || funil.comConversao > 0) etapas.push({ nome: "Converteram", n: funil.comConversao, cor: "#22c55e" });
+    if (meta === "card_criado" || funil.comCard > 0) etapas.push({ nome: "Criaram um card", n: funil.comCard, cor: "#34a99a" });
+    if (meta === "conversao" || funil.comConversao > 0) etapas.push({ nome: "Converteram", n: funil.comConversao, cor: "#3fb67b" });
   }
 
   return (
@@ -1902,7 +1955,7 @@ function LinhaGeo({ nome, visitantes, cards, maximo }) {
         )}
       </span>
       <div className="barra-h-trilha">
-        <div className="barra-h-preenchimento" style={{ width: largura + "%", background: "#6366f1" }} />
+        <div className="barra-h-preenchimento" style={{ width: largura + "%", background: "#5e6ad2" }} />
       </div>
       <span className="barra-h-valor">{fmtN(visitantes)}</span>
     </div>

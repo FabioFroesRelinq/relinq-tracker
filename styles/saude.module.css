@@ -7,7 +7,7 @@
 }
 
 .legenda {
-  font-size: 0.82rem;
+  font-size: 0.75rem;
   color: var(--texto-mudo);
 }
 
@@ -15,44 +15,39 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 12px;
-  border-radius: 999px;
-  font-size: 0.82rem;
-  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: var(--raio-xs);
+  font-size: 0.75rem;
+  font-weight: 600;
   white-space: nowrap;
 }
 
 .selo::before {
   content: "";
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: currentColor;
 }
 
 .ok {
   color: var(--sucesso);
-  background: rgba(34, 197, 94, 0.13);
+  background: var(--sucesso-suave);
 }
 
 .atencao {
-  color: #d97706;
-  background: rgba(245, 158, 11, 0.16);
-}
-
-:global(:root[data-tema="escuro"]) .atencao,
-:global(:root:not([data-tema])) .atencao {
-  color: #fbbf24;
+  color: var(--alerta);
+  background: var(--alerta-suave);
 }
 
 .parado {
   color: var(--perigo);
-  background: rgba(244, 63, 94, 0.14);
+  background: var(--perigo-suave);
 }
 
 .semDados {
   color: var(--texto-suave);
-  background: rgba(148, 163, 184, 0.16);
+  background: var(--neutro-suave);
 }
 
 .grade {
@@ -68,7 +63,8 @@
   padding: 20px;
   background: var(--superficie);
   border: 1px solid var(--borda);
-  border-radius: 16px;
+  border-radius: var(--raio);
+  box-shadow: var(--sombra-cartao);
 }
 
 .topo {
@@ -81,15 +77,20 @@
 
 .nome {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  align-items: flex-start;
+  gap: 10px;
   min-width: 0;
+}
+
+/* bolinha da LP alinhada com a primeira linha (nome) */
+.nome > span:first-child {
+  margin-top: 6px;
 }
 
 .nome h2 {
   margin: 0;
-  font-size: 1.05rem;
-  font-weight: 700;
+  font-size: 0.9375rem;
+  font-weight: 600;
   color: var(--texto-forte);
 }
 
@@ -102,11 +103,13 @@
 }
 
 .avisoAlerta {
-  background: rgba(245, 158, 11, 0.13);
+  background: var(--alerta-suave);
 }
 
 .dominio {
-  font-size: 0.82rem;
+  display: block;
+  margin-top: 2px;
+  font-size: 0.75rem;
   color: var(--texto-mudo);
   word-break: break-all;
 }
@@ -125,12 +128,12 @@
 
 .tempos dd {
   margin: 2px 0 0;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--texto-forte);
 }
 
 .rotuloBloco {
-  font-size: 0.82rem;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--texto-suave);
   margin-bottom: 8px;
@@ -139,15 +142,16 @@
 .horas {
   display: flex;
   align-items: flex-end;
-  gap: 3px;
-  height: 56px;
+  gap: 2px;
+  height: 48px;
 }
 
 .hora {
   flex: 1;
   min-width: 0;
-  border-radius: 3px 3px 0 0;
+  border-radius: 2px 2px 0 0;
   background: var(--primaria);
+  opacity: 0.85;
 }
 
 .hora[data-vazio="1"] {
@@ -176,8 +180,8 @@
   align-items: center;
   gap: 8px;
   padding: 5px 10px;
-  border-radius: 8px;
-  font-size: 0.82rem;
+  border-radius: var(--raio-sm);
+  font-size: 0.75rem;
   border: 1px solid var(--borda);
   color: var(--texto-suave);
 }
@@ -187,16 +191,16 @@
 }
 
 .eventoOk {
-  border-color: rgba(34, 197, 94, 0.4);
+  border-color: color-mix(in srgb, var(--sucesso) 40%, transparent);
 }
 
 .eventoAlerta {
-  border-color: rgba(245, 158, 11, 0.6);
-  background: rgba(245, 158, 11, 0.1);
+  border-color: color-mix(in srgb, var(--alerta) 50%, transparent);
+  background: var(--alerta-suave);
 }
 
 .eventoAlerta strong {
-  color: #d97706;
+  color: var(--alerta);
 }
 
 .eventoVazio strong {
@@ -213,7 +217,7 @@
 .medidor {
   display: flex;
   justify-content: space-between;
-  font-size: 0.82rem;
+  font-size: 0.75rem;
   color: var(--texto-suave);
   margin-bottom: 5px;
 }
@@ -237,20 +241,20 @@
 }
 
 .trilha .trilhaAlerta {
-  background: #f59e0b;
+  background: var(--alerta);
 }
 
 .nota,
 .aviso {
   margin: 0;
-  font-size: 0.82rem;
+  font-size: 0.75rem;
   line-height: 1.5;
   color: var(--texto-suave);
 }
 
 .aviso {
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: var(--raio-sm);
   background: var(--primaria-suave);
   color: var(--texto-medio);
 }

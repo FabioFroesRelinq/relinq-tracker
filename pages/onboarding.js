@@ -9,6 +9,7 @@ import Esqueleto from "../components/Esqueleto";
 import Icone from "../components/Icones";
 import { PontoLP } from "../components/coresLP";
 import { lerSiteInicial, salvarSite, lerPeriodoInicial, salvarPeriodo } from "../lib/filtroUrl";
+import { buscarJson } from "../lib/buscarJson";
 
 const nf = new Intl.NumberFormat("pt-BR");
 const nf1 = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -71,15 +72,15 @@ function criarRotuladorEtapas(etapas) {
 }
 
 function corConclusao(pct) {
-  if (pct >= 80) return "#22c55e";
-  if (pct >= 50) return "#eab308";
-  return "#ef4444";
+  if (pct >= 80) return "#3fb67b";
+  if (pct >= 50) return "#d4a72c";
+  return "#eb6062";
 }
 
 function corAbandono(pct) {
-  if (pct >= 50) return "#ef4444";
-  if (pct >= 20) return "#eab308";
-  return "#22c55e";
+  if (pct >= 50) return "#eb6062";
+  if (pct >= 20) return "#d4a72c";
+  return "#3fb67b";
 }
 
 // Quantos chegaram na tela dessa etapa. O tracker registra cada tela aberta
@@ -145,12 +146,12 @@ function GraficoColunasEtapas({ etapas, rotularEtapa, indiceGargalo }) {
     <svg viewBox={"0 0 " + largura + " " + altura} style={{ width: "100%", height: "auto", display: "block" }}>
       <defs>
         <linearGradient id="col-onboarding-grad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#6366f1" stopOpacity="1" />
-          <stop offset="100%" stopColor="#6366f1" stopOpacity="0.55" />
+          <stop offset="0%" stopColor="#5e6ad2" stopOpacity="1" />
+          <stop offset="100%" stopColor="#5e6ad2" stopOpacity="0.55" />
         </linearGradient>
         <linearGradient id="col-onboarding-grad-gargalo" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#ef4444" stopOpacity="1" />
-          <stop offset="100%" stopColor="#ef4444" stopOpacity="0.55" />
+          <stop offset="0%" stopColor="#eb6062" stopOpacity="1" />
+          <stop offset="100%" stopColor="#eb6062" stopOpacity="0.55" />
         </linearGradient>
       </defs>
       <line x1={margem.esq} y1={margem.topo + areaAltura} x2={largura - margem.dir} y2={margem.topo + areaAltura} stroke="rgba(255,255,255,0.12)" strokeWidth="1" />
@@ -180,7 +181,7 @@ function GraficoColunasEtapas({ etapas, rotularEtapa, indiceGargalo }) {
             <text x={centroX} y={y - 8} fontSize="16" fill="#cbd5e1" textAnchor="middle">
               {e.visitantes}
             </text>
-            <text x={centroX} y={baseY} fontSize="15" fill={ehGargalo ? "#ef4444" : "#94a3b8"} fontWeight={ehGargalo ? "700" : "400"} textAnchor="middle">
+            <text x={centroX} y={baseY} fontSize="15" fill={ehGargalo ? "#eb6062" : "#94a3b8"} fontWeight={ehGargalo ? "700" : "400"} textAnchor="middle">
               {rotularEtapa(e.evento)}
             </text>
           </g>
@@ -231,7 +232,7 @@ function GraficoComparativoEtapas({ etapas, rotularEtapa, indiceGargalo }) {
                   {rotularEtapa(e.evento)}
                 </span>
                 <div className="barra-h-trilha">
-                  <div className="barra-h-preenchimento" style={{ width: Math.max(pct, 2) + "%", background: "#06b6d4" }} />
+                  <div className="barra-h-preenchimento" style={{ width: Math.max(pct, 2) + "%", background: "#3a9fd0" }} />
                 </div>
                 <span className="barra-h-valor">{fmtTempo(e.tempoMedioSegundos)}</span>
               </div>
@@ -270,7 +271,7 @@ function SeletorVisualizacaoFunil({ valor, aoMudar }) {
   );
 }
 
-var CORES_COMPARACAO = ["#6366f1", "#06b6d4", "#f59e0b", "#22c55e", "#a78bfa", "#f43f5e"];
+var CORES_COMPARACAO = ["#5e6ad2", "#3a9fd0", "#e0a43a", "#3fb67b", "#9a86ec", "#e5607a"];
 
 // Tabela compacta com os KPIs de cada onboard lado a lado.
 function TabelaComparacaoKpis({ porSite }) {
@@ -292,7 +293,7 @@ function TabelaComparacaoKpis({ porSite }) {
           return (
             <tr key={s.slug}>
               <td>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                <span className="lp-nome">
                   <span style={{ width: 10, height: 10, borderRadius: "50%", background: cor, display: "inline-block", flexShrink: 0 }} />
                   {s.nome}
                 </span>
@@ -376,6 +377,7 @@ export default function Onboarding() {
   const [dataFim, setDataFim] = useState(formatarData(new Date()));
   const [filtroHidratado, setFiltroHidratado] = useState(false);
   const [dados, setDados] = useState(null);
+  const [erro, setErro] = useState("");
   const [carregando, setCarregando] = useState(true);
   const [visualizacaoFunil, setVisualizacaoFunil] = useState("funil");
 
@@ -437,17 +439,17 @@ export default function Onboarding() {
       if (!filtroHidratado || dataInicio > dataFim) return;
       var cancelado = false;
       setCarregando(true);
-      fetch("/api/onboarding?site=" + siteSelecionado + "&inicio=" + dataInicio + "&fim=" + dataFim)
-        .then(function (r) {
-          return r.json();
-        })
+      setErro("");
+      buscarJson("/api/onboarding?site=" + siteSelecionado + "&inicio=" + dataInicio + "&fim=" + dataFim)
         .then(function (json) {
           if (cancelado) return;
           setDados(json);
           setCarregando(false);
         })
-        .catch(function () {
+        .catch(function (e) {
           if (cancelado) return;
+          setDados(null);
+          setErro(e.message);
           setCarregando(false);
         });
       return function () {
@@ -466,17 +468,15 @@ export default function Onboarding() {
       var cancelado = false;
       setCarregandoComparacao(true);
       var slugs = [siteSelecionado, compararCom].map(encodeURIComponent).join(",");
-      fetch("/api/onboarding?sites=" + slugs + "&inicio=" + dataInicio + "&fim=" + dataFim)
-        .then(function (r) {
-          return r.json();
-        })
+      buscarJson("/api/onboarding?sites=" + slugs + "&inicio=" + dataInicio + "&fim=" + dataFim)
         .then(function (json) {
           if (cancelado) return;
           setDadosComparacao(json);
           setCarregandoComparacao(false);
         })
-        .catch(function () {
+        .catch(function (e) {
           if (cancelado) return;
+          setDadosComparacao({ erro: e.message }); // a tela já mostra "Não deu pra comparar"
           setCarregandoComparacao(false);
         });
       return function () {
@@ -541,6 +541,10 @@ export default function Onboarding() {
 
       {carregando && <Esqueleto cartoes={5} secoes={2} />}
 
+      {!carregando && erro && (
+        <EstadoVazio titulo="Não foi possível carregar o onboarding" texto={erro + ". Tente recarregar a página em instantes."} />
+      )}
+
       {!carregando && semDados && (
         <EstadoVazio
           titulo="Nenhuma etapa de onboarding nesse período"
@@ -554,10 +558,10 @@ export default function Onboarding() {
         <>
           <div className="cards">
             <CartaoKpi rotulo="Visitaram" valor={fmtN(dados.visitaram)} acento="#94a3b8" />
-            <CartaoKpi rotulo="Taxa de rejeição de início" valor={fmtPct1(dados.taxaRejeicaoInicio)} acento="#ef4444" />
-            <CartaoKpi rotulo="Iniciaram" valor={fmtN(dados.iniciaram)} acento="#6366f1" />
-            <CartaoKpi rotulo="Concluíram" valor={fmtN(dados.concluiram)} acento="#22c55e" />
-            <CartaoKpi rotulo="Taxa de conclusão" valor={fmtPct1(dados.taxaConclusao)} acento="#14b8a6" />
+            <CartaoKpi rotulo="Taxa de rejeição de início" valor={fmtPct1(dados.taxaRejeicaoInicio)} acento="#eb6062" />
+            <CartaoKpi rotulo="Iniciaram" valor={fmtN(dados.iniciaram)} acento="#5e6ad2" />
+            <CartaoKpi rotulo="Concluíram" valor={fmtN(dados.concluiram)} acento="#3fb67b" />
+            <CartaoKpi rotulo="Taxa de conclusão" valor={fmtPct1(dados.taxaConclusao)} acento="#34a99a" />
           </div>
 
           <Secao
@@ -642,7 +646,7 @@ export default function Onboarding() {
                         </span>
                       </div>
                       <div className="funil-trilha">
-                        <div className="funil-barra" style={{ width: Math.max(pctTotal, 1.5) + "%", background: "#6366f1" }} />
+                        <div className="funil-barra" style={{ width: Math.max(pctTotal, 1.5) + "%", background: "#5e6ad2" }} />
                       </div>
                       <div className="funil-numeros">
                         <span className="funil-valor">{fmtN(e.visitantes)}</span>
@@ -659,7 +663,7 @@ export default function Onboarding() {
                             <FunilMini rotulo="conclusão" pct={passo} cor={corConclusao(passo)} valorTexto={fmtPct1(passo)} />
                           )}
                           {e.tempoMedioSegundos != null && (
-                            <FunilMini rotulo="tempo" pct={pctTempo} cor="#06b6d4" valorTexto={fmtTempo(e.tempoMedioSegundos)} />
+                            <FunilMini rotulo="tempo" pct={pctTempo} cor="#3a9fd0" valorTexto={fmtTempo(e.tempoMedioSegundos)} />
                           )}
                         </div>
                       </div>
@@ -688,6 +692,7 @@ export default function Onboarding() {
             )}
           </Secao>
 
+          <div className="grade-2">
           {dados.respostasRotulo && dados.respostasRotulo.length > 0 && (
             <Secao id="respostas-curtas" titulo="Respostas rotuladas por etapa" aberta aoAlternar={function () {}}>
               {Object.entries(
@@ -767,6 +772,8 @@ export default function Onboarding() {
             </Secao>
           )}
 
+          </div>
+
           <Secao id="abandonos" titulo="Quem abandonou no meio do caminho" aberta aoAlternar={function () {}}>
             {dados.abandonos.length === 0 ? (
               <p className="vazio">Ninguém abandonou nesse período (ou todos concluíram).</p>
@@ -785,7 +792,7 @@ export default function Onboarding() {
                     return (
                       <tr key={a.visitorId}>
                         <td>
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                          <span className="lp-nome">
                             <PontoLP site={infoSites[a.siteSlug]} />
                             {a.siteNome}
                           </span>

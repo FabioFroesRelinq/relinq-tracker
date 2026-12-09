@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/router";
 import Shell from "../components/Shell";
 import { nomeDaTela } from "../lib/onboardingTelas";
+import { buscarJson } from "../lib/buscarJson";
 
 var EVENTOS_DE_CONCLUSAO = ["quiz_finalizado", "conversao"];
 
@@ -191,6 +192,7 @@ export default function Jornada() {
   const [pessoas, setPessoas] = useState(null);
   const [filtroPessoas, setFiltroPessoas] = useState("");
   const [carregandoPessoas, setCarregandoPessoas] = useState(false);
+  const [erroPessoas, setErroPessoas] = useState("");
 
   // Abre direto a jornada de um visitante quando a página é acessada com
   // ?visitor_id=... na URL (ex: o link "Ver jornada" da tela /onboarding).
@@ -206,10 +208,8 @@ export default function Jornada() {
   function carregarPessoas(filtro, anteriores) {
     var offset = anteriores ? anteriores.itens.length : 0;
     setCarregandoPessoas(true);
-    fetch("/api/jornada?lista=1&limite=50&offset=" + offset + "&q=" + encodeURIComponent(filtro))
-      .then(function (r) {
-        return r.json();
-      })
+    setErroPessoas("");
+    buscarJson("/api/jornada?lista=1&limite=50&offset=" + offset + "&q=" + encodeURIComponent(filtro))
       .then(function (dados) {
         var novos = dados.itens || [];
         setPessoas({
@@ -218,8 +218,8 @@ export default function Jornada() {
         });
         setCarregandoPessoas(false);
       })
-      .catch(function () {
-        setErro("Erro ao carregar a lista de clientes.");
+      .catch(function (e) {
+        setErroPessoas("Não foi possível carregar a lista de clientes (" + e.message + ").");
         setCarregandoPessoas(false);
       });
   }
@@ -258,16 +258,13 @@ export default function Jornada() {
     setEventos(null);
     setVisitorAtual(null);
 
-    fetch("/api/jornada?busca=" + encodeURIComponent(termo))
-      .then(function (r) {
-        return r.json();
-      })
+    buscarJson("/api/jornada?busca=" + encodeURIComponent(termo))
       .then(function (dados) {
         setCandidatos(dados.candidatos || []);
         setCarregando(false);
       })
-      .catch(function () {
-        setErro("Erro ao buscar.");
+      .catch(function (e) {
+        setErro("Não foi possível buscar (" + e.message + ").");
         setCarregando(false);
       });
   }
@@ -277,10 +274,7 @@ export default function Jornada() {
     setCarregando(true);
     setVisitorAtual(id);
 
-    fetch("/api/jornada?visitor_id=" + encodeURIComponent(id))
-      .then(function (r) {
-        return r.json();
-      })
+    buscarJson("/api/jornada?visitor_id=" + encodeURIComponent(id))
       .then(function (dados) {
         setEventos(dados.eventos || []);
         setRespostasOnboarding(dados.respostasOnboarding || []);
@@ -288,13 +282,14 @@ export default function Jornada() {
         setDesfecho(dados.desfecho || null);
         setCarregando(false);
       })
-      .catch(function () {
-        setErro("Erro ao carregar a jornada.");
+      .catch(function (e) {
+        setErro("Não foi possível carregar a jornada (" + e.message + ").");
         setCarregando(false);
       });
   }
 
   function voltarBusca() {
+    setErro("");
     setVisitorAtual(null);
     setEventos(null);
     setRespostasOnboarding(null);
@@ -328,6 +323,7 @@ export default function Jornada() {
           </p>
 
           {!pessoas && carregandoPessoas && <p className="vazio">Carregando...</p>}
+          {erroPessoas && <p className="login-erro" role="alert">{erroPessoas}</p>}
 
           {pessoas && pessoas.itens.length === 0 && (
             <p className="vazio">
@@ -368,7 +364,7 @@ export default function Jornada() {
                         <td>{p.site_nome || "—"}</td>
                         <td>{p.desfecho ? descreverDesfecho(p.desfecho) : "—"}</td>
                         <td style={{ whiteSpace: "nowrap" }}>{p.atualizado_em ? formatarData(p.atualizado_em) : "—"}</td>
-                        <td>
+                        <td className="nowrap">
                           <button
                             className="link-acao"
                             onClick={function () {
@@ -479,6 +475,7 @@ export default function Jornada() {
           </div>
 
           {carregando && <p className="vazio">Carregando...</p>}
+          {erro && <p className="login-erro" role="alert">{erro}</p>}
 
           {cadastro && (function () {
             var linhas = CAMPOS_DO_CADASTRO.filter(function (campo) {

@@ -4,6 +4,7 @@ import SeletorCor from "../components/SeletorCor";
 import PerfilLPCampos from "../components/PerfilLPCampos";
 import { esperadosPadrao, lerEsperados } from "../lib/perfil";
 import { PontoLP } from "../components/coresLP";
+import { buscarJson } from "../lib/buscarJson";
 
 export default function CadastroSites() {
   const [sites, setSites] = useState([]);
@@ -14,13 +15,20 @@ export default function CadastroSites() {
   const [perfilEdicao, setPerfilEdicao] = useState({ meta: "", esperados: esperadosPadrao(null), personalizado: false });
   const [mensagem, setMensagem] = useState("");
   const [editando, setEditando] = useState(null); // guarda o site em edição, ou null
+  const [erroEdicao, setErroEdicao] = useState("");
+  const [erroLista, setErroLista] = useState("");
+  const [listaCarregada, setListaCarregada] = useState(false);
 
   function carregarSites() {
-    fetch("/api/sites")
-      .then(function (r) {
-        return r.json();
+    buscarJson("/api/sites")
+      .then(function (lista) {
+        setSites(lista);
+        setErroLista("");
+        setListaCarregada(true);
       })
-      .then(setSites);
+      .catch(function (e) {
+        setErroLista("Não foi possível carregar as LPs (" + e.message + ").");
+      });
   }
 
   useEffect(carregarSites, []);
@@ -41,9 +49,14 @@ export default function CadastroSites() {
       }),
     })
       .then(function (r) {
-        return r.json().then(function (dados) {
-          return { status: r.status, dados: dados };
-        });
+        return r
+          .json()
+          .catch(function () {
+            return null;
+          })
+          .then(function (dados) {
+            return { status: r.status, dados: dados };
+          });
       })
       .then(function (resultado) {
         if (resultado.status === 201) {
@@ -63,12 +76,16 @@ export default function CadastroSites() {
           setPerfil({ meta: "", esperados: esperadosPadrao(null), personalizado: false });
           carregarSites();
         } else {
-          setMensagem(resultado.dados.erro || "Erro ao cadastrar");
+          setMensagem((resultado.dados && resultado.dados.erro) || "Erro ao cadastrar");
         }
+      })
+      .catch(function () {
+        setMensagem("Erro ao cadastrar: não foi possível falar com o servidor.");
       });
   }
 
   function iniciarEdicao(site) {
+    setErroEdicao("");
     setEditando({ id: site.id, nome: site.nome, dominio: site.dominio || "", cor: site.cor || "" });
     var salvos = lerEsperados(site.eventos_esperados);
     setPerfilEdicao({
@@ -80,8 +97,9 @@ export default function CadastroSites() {
 
   function salvarEdicao(e) {
     e.preventDefault();
+    setErroEdicao("");
 
-    fetch("/api/sites", {
+    buscarJson("/api/sites", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(
@@ -90,19 +108,20 @@ export default function CadastroSites() {
           eventos_esperados: perfilEdicao.personalizado ? perfilEdicao.esperados : "",
         })
       ),
-    }).then(function (r) {
-      if (r.ok) {
-        r.json().then(function (dados) {
-          if (dados && dados.corSalva === false) {
-            setMensagem("A cor não foi salva: falta rodar o db/migration-4.sql no banco (veja o README).");
-          } else if (dados && dados.perfilSalvo === false) {
-            setMensagem("O perfil não foi salvo: falta rodar o db/migration-6.sql no banco (veja o README).");
-          }
-        });
+    })
+      .then(function (dados) {
+        if (dados.corSalva === false) {
+          setMensagem("A cor não foi salva: falta rodar o db/migration-4.sql no banco (veja o README).");
+        } else if (dados.perfilSalvo === false) {
+          setMensagem("O perfil não foi salvo: falta rodar o db/migration-6.sql no banco (veja o README).");
+        }
         setEditando(null);
         carregarSites();
-      }
-    });
+      })
+      .catch(function (erro) {
+        // Mantém o formulário aberto pra não perder o que foi digitado.
+        setErroEdicao("Não foi possível salvar (" + erro.message + "). Tente de novo.");
+      });
   }
 
   function excluir(site) {
@@ -111,9 +130,14 @@ export default function CadastroSites() {
     );
     if (!confirmou) return;
 
-    fetch("/api/sites?id=" + site.id, { method: "DELETE" }).then(function (r) {
-      if (r.ok) carregarSites();
-    });
+    buscarJson("/api/sites?id=" + site.id, { method: "DELETE" })
+      .then(function () {
+        setErroLista("");
+        carregarSites();
+      })
+      .catch(function (erro) {
+        setErroLista("Não foi possível excluir \"" + site.nome + "\" (" + erro.message + ").");
+      });
   }
 
   return (
@@ -153,7 +177,14 @@ export default function CadastroSites() {
 
       <div className="secao" style={{ marginTop: 24 }}>
         <h2>LPs cadastradas</h2>
-        {sites.length === 0 ? (
+        {erroLista && (
+          <p className="login-erro" role="alert">
+            {erroLista}
+          </p>
+        )}
+        {sites.length === 0 && !listaCarregada ? (
+          erroLista ? null : <p className="vazio">Carregando…</p>
+        ) : sites.length === 0 ? (
           <p className="vazio">Nenhuma LP cadastrada ainda.</p>
         ) : (
           <table>
@@ -170,7 +201,7 @@ export default function CadastroSites() {
                 return (
                   <tr key={s.slug}>
                     <td>
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+                      <span className="lp-nome">
                         <PontoLP site={s} />
                         {s.nome}
                       </span>
@@ -236,6 +267,12 @@ export default function CadastroSites() {
               O slug (usado no data-site do snippet) não muda ao editar, pra não quebrar
               o código já instalado na LP.
             </p>
+
+            {erroEdicao && (
+              <p className="login-erro" role="alert">
+                {erroEdicao}
+              </p>
+            )}
 
             <div style={{ display: "flex", gap: 8 }}>
               <button className="btn" type="submit">

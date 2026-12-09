@@ -6,8 +6,8 @@
 }
 
 .amostra {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   border: 2px solid transparent;
   cursor: pointer;
@@ -17,9 +17,10 @@
 
 .auto {
   font-family: inherit;
-  font-size: 0.8rem;
-  font-weight: 600;
-  padding: 5px 10px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  height: 24px;
+  padding: 0 10px;
   border-radius: 999px;
   border: 1px dashed var(--borda-forte);
   background: none;

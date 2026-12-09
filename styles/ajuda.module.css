@@ -28,12 +28,12 @@
   position: fixed;
   z-index: 80;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: var(--raio-sm);
   background: var(--superficie-2);
   border: 1px solid var(--borda-forte);
   box-shadow: var(--sombra-forte);
   color: var(--texto-medio);
-  font-size: 0.82rem;
+  font-size: 0.75rem;
   font-weight: 400;
   line-height: 1.4;
 }
