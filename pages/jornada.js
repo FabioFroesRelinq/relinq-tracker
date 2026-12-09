@@ -3,6 +3,7 @@ import { useRouter } from "next/router";
 import Shell from "../components/Shell";
 import { nomeDaTela } from "../lib/onboardingTelas";
 import { buscarJson } from "../lib/buscarJson";
+import { rotuloDaOrigem, nomeDoCanal } from "../lib/origem";
 
 var EVENTOS_DE_CONCLUSAO = ["quiz_finalizado", "conversao"];
 
@@ -176,12 +177,26 @@ function formatarData(texto) {
   return new Date(texto).toLocaleString("pt-BR");
 }
 
+// Origem em uma linha, com o referrer completo no "title" (passar o mouse).
+function Origem({ origem }) {
+  if (!origem) return <span className="vazio">—</span>;
+  var detalhe = [origem.referrer, origem.campanha ? "Campanha: " + origem.campanha : null, origem.click_id_tipo ? "Clique de anúncio: " + origem.click_id_tipo : null]
+    .filter(Boolean)
+    .join("\n");
+  return (
+    <span className="resposta-chip" title={detalhe || undefined}>
+      {rotuloDaOrigem(origem)}
+    </span>
+  );
+}
+
 export default function Jornada() {
   const router = useRouter();
   const [busca, setBusca] = useState("");
   const [candidatos, setCandidatos] = useState(null);
   const [visitorAtual, setVisitorAtual] = useState(null);
   const [eventos, setEventos] = useState(null);
+  const [entradas, setEntradas] = useState(null);
   const [respostasOnboarding, setRespostasOnboarding] = useState(null);
   const [cadastro, setCadastro] = useState(null);
   const [desfecho, setDesfecho] = useState(null);
@@ -277,6 +292,7 @@ export default function Jornada() {
     buscarJson("/api/jornada?visitor_id=" + encodeURIComponent(id))
       .then(function (dados) {
         setEventos(dados.eventos || []);
+        setEntradas(dados.entradas || []);
         setRespostasOnboarding(dados.respostasOnboarding || []);
         setCadastro(dados.cadastro || null);
         setDesfecho(dados.desfecho || null);
@@ -292,6 +308,7 @@ export default function Jornada() {
     setErro("");
     setVisitorAtual(null);
     setEventos(null);
+    setEntradas(null);
     setRespostasOnboarding(null);
     setCadastro(null);
     setDesfecho(null);
@@ -342,6 +359,7 @@ export default function Jornada() {
                     <th>Celular</th>
                     <th>E-mail</th>
                     <th>LP</th>
+                    <th>Origem</th>
                     <th>Plano</th>
                     <th>Última atividade</th>
                     <th></th>
@@ -362,6 +380,14 @@ export default function Jornada() {
                         <td style={{ whiteSpace: "nowrap" }}>{formatarCelular(p.celular)}</td>
                         <td>{p.email || "—"}</td>
                         <td>{p.site_nome || "—"}</td>
+                        <td>
+                          <Origem origem={p.origem} />
+                          {p.origem_ultima && rotuloDaOrigem(p.origem_ultima) !== rotuloDaOrigem(p.origem) && (
+                            <span className="funil-nome-original" style={{ display: "block" }}>
+                              depois: {rotuloDaOrigem(p.origem_ultima)}
+                            </span>
+                          )}
+                        </td>
                         <td>{p.desfecho ? descreverDesfecho(p.desfecho) : "—"}</td>
                         <td style={{ whiteSpace: "nowrap" }}>{p.atualizado_em ? formatarData(p.atualizado_em) : "—"}</td>
                         <td className="nowrap">
@@ -477,6 +503,67 @@ export default function Jornada() {
           {carregando && <p className="vazio">Carregando...</p>}
           {erro && <p className="login-erro" role="alert">{erro}</p>}
 
+          {entradas && (
+            <div style={{ marginBottom: 24 }}>
+              <h2>Origem</h2>
+              {entradas.length === 0 ? (
+                <p className="vazio" style={{ marginBottom: 16 }}>
+                  Sem origem registrada pra esse visitante (visitas anteriores à captura de origem, ou
+                  só navegação interna).
+                </p>
+              ) : (
+                <>
+                  <p style={{ marginBottom: 4 }}>
+                    <strong>Chegou por:</strong> {rotuloDaOrigem(entradas[0])}
+                    <span className="vazio"> — {formatarData(entradas[0].criado_em)}, em {entradas[0].site_nome}</span>
+                  </p>
+                  {entradas.length > 1 && (
+                    <p style={{ marginBottom: 4 }}>
+                      <strong>Última entrada:</strong> {rotuloDaOrigem(entradas[entradas.length - 1])}
+                      <span className="vazio">
+                        {" "}— {formatarData(entradas[entradas.length - 1].criado_em)}, em {entradas[entradas.length - 1].site_nome}
+                      </span>
+                    </p>
+                  )}
+                  <table className="tabela-mini" style={{ marginTop: 12 }}>
+                    <thead>
+                      <tr>
+                        <th>Quando</th>
+                        <th>Canal</th>
+                        <th>Fonte</th>
+                        <th>Entrou em</th>
+                        <th>Campanha</th>
+                        <th>Veio da página</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {entradas.map(function (en, i) {
+                        return (
+                          <tr key={i}>
+                            <td style={{ whiteSpace: "nowrap" }}>{formatarData(en.criado_em)}</td>
+                            <td style={{ whiteSpace: "nowrap" }}>{nomeDoCanal(en.canal)}</td>
+                            <td>{en.fonte || "—"}</td>
+                            <td>
+                              {en.site_nome}
+                              {en.pagina ? <span className="vazio"> {en.pagina}</span> : null}
+                            </td>
+                            <td>
+                              {en.campanha || "—"}
+                              {en.click_id_tipo && <span className="vazio"> ({en.click_id_tipo})</span>}
+                            </td>
+                            <td style={{ maxWidth: 320, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={en.referrer || undefined}>
+                              {en.referrer || "—"}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </>
+              )}
+            </div>
+          )}
+
           {cadastro && (function () {
             var linhas = CAMPOS_DO_CADASTRO.filter(function (campo) {
               return cadastro[campo.chave];
@@ -551,6 +638,7 @@ export default function Jornada() {
                     <th>Evento</th>
                     <th>Rótulo</th>
                     <th>Página</th>
+                    <th>Origem</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -567,6 +655,7 @@ export default function Jornada() {
                         <td style={{ maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           {ev.pagina || "—"}
                         </td>
+                        <td>{ev.origem ? <Origem origem={ev.origem} /> : "—"}</td>
                       </tr>
                     );
                   })}

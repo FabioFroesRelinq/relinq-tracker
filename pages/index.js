@@ -53,6 +53,19 @@ function agruparPorChave(linhas, chave) {
   return mapa;
 }
 
+// Mesmo objeto, com as chaves em ordem de mais visitas primeiro.
+function ordenarPorVisitas(mapa) {
+  var ordenado = {};
+  Object.keys(mapa)
+    .sort(function (a, b) {
+      return mapa[b].visita - mapa[a].visita;
+    })
+    .forEach(function (k) {
+      ordenado[k] = mapa[k];
+    });
+  return ordenado;
+}
+
 function formatarData(date) {
   return date.toISOString().slice(0, 10);
 }
@@ -416,7 +429,11 @@ export default function Dashboard() {
   const kAnt = kpisDe(statsAnterior);
   const dmAnt = metaKey && kAnt ? resumoDaMeta(metaKey, kAnt) : null;
 
-  const origemAgrupada = stats ? agruparPorChave(stats.porOrigem, "utm_source") : {};
+  // Origem por canal (Rede social, Busca, IA...) ou por fonte (Instagram, Google, ChatGPT...).
+  const nivelOrigem = visualizacoes.origem_nivel || "fonte";
+  const origemAgrupada = stats
+    ? ordenarPorVisitas(agruparPorChave(stats.porOrigem, nivelOrigem === "canal" ? "canal" : "origem"))
+    : {};
   const campanhaAgrupada = stats ? agruparPorChave(stats.porCampanha, "utm_campaign") : {};
   const criativoAgrupado = stats ? agruparPorChave(stats.porCriativo, "utm_content") : {};
 
@@ -883,10 +900,15 @@ export default function Dashboard() {
 
               <Secao
                 id="origem"
-                titulo="Por origem (utm_source)"
+                titulo="Por origem"
                 aberta={!secoesFechadas.origem}
                 aoAlternar={alternarSecao}
-                extra={<SeletorVisualizacao id="origem" valor={vizAtual("origem")} aoMudar={mudarViz} />}
+                extra={
+                  <div className="secao-extra-grupo">
+                    <SeletorVisualizacao id="origem_nivel" valor={nivelOrigem} aoMudar={mudarViz} opcoes={["fonte", "canal"]} />
+                    <SeletorVisualizacao id="origem" valor={vizAtual("origem")} aoMudar={mudarViz} />
+                  </div>
+                }
               >
                 {vizAtual("origem") === "grafico" ? (
                   <GraficoBarrasAgrupadasH dados={origemAgrupada} />
@@ -1228,6 +1250,8 @@ var ROTULOS_VIZ = {
   pizza: "Pizza",
   colunas: "Colunas",
   barras: "Barras",
+  fonte: "Fonte",
+  canal: "Canal",
 };
 
 var ICONES_VIZ = {
@@ -1236,6 +1260,8 @@ var ICONES_VIZ = {
   pizza: "pizza",
   colunas: "colunas",
   barras: "barras",
+  fonte: "busca",
+  canal: "comparar",
 };
 
 function SeletorVisualizacao({ id, valor, aoMudar, opcoes }) {

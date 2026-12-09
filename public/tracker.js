@@ -76,6 +76,14 @@
  * inclui ?relinq_visitor=... automaticamente — o destino só precisa
  * repassar esse parâmetro adiante até a página final onde o evento é
  * disparado (ex: a página de "pagamento aprovado").
+ *
+ * ORIGEM DO VISITANTE (automático): toda "visita" leva junto de onde a pessoa
+ * veio — referrer, UTMs, ID de clique de anúncio (gclid, fbclid, ttclid...),
+ * navegador interno de app (Instagram, Facebook, TikTok) e, quando veio por
+ * link de outro site nosso, ?relinq_origem=slug (adicionado sozinho nos links
+ * que saem pra outro domínio, junto do relinq_visitor). O servidor classifica
+ * em canal + fonte (ex: "Busca orgânica · Google", "IA · ChatGPT",
+ * "Rede social · Instagram", "Site Relinq · Relinq Beauty") — ver lib/origem.js.
  */
 (function () {
   var scriptTag = document.currentScript;
@@ -142,8 +150,12 @@
           var url = new URL(href, window.location.href);
           if (url.protocol !== "http:" && url.protocol !== "https:") continue;
           if (url.hostname === window.location.hostname) continue; // mesmo domínio: localStorage já resolve sozinho
-          if (url.searchParams.get("relinq_visitor") === visitorId) continue; // já marcado
+          if (url.searchParams.get("relinq_visitor") === visitorId && url.searchParams.get("relinq_origem") === site) continue; // já marcado
           url.searchParams.set("relinq_visitor", visitorId);
+          // De qual site nosso a pessoa saiu: o destino (se também tiver o
+          // tracker) registra a visita como vinda deste site, mesmo que o
+          // navegador não mande referrer.
+          url.searchParams.set("relinq_origem", site);
           links[i].setAttribute("href", url.toString());
         } catch (e) {
           // href inválido ou relativo estranho — ignora esse link
@@ -172,6 +184,49 @@
       utm_content: params.get("utm_content"),
       utm_term: params.get("utm_term"),
     };
+  }
+
+  // --- De onde a pessoa veio (só vai junto da "visita") ---
+  // O painel classifica isso em canal + fonte (Google, ChatGPT, Instagram,
+  // outra LP nossa, anúncio...) — ver lib/origem.js. Aqui só coletamos:
+  //   referrer:       página anterior (document.referrer)
+  //   host:           domínio desta página (pra saber se é navegação interna)
+  //   click_id:       ID de clique de anúncio na URL (gclid, fbclid, ttclid...)
+  //   app_navegador:  navegador interno de app (Instagram, Facebook, TikTok...),
+  //                   que muitas vezes abre o link SEM referrer nenhum
+  //   origem_site:    ?relinq_origem= (link vindo de outro site nosso)
+  var PARAMS_CLIQUE = ["gclid", "gbraid", "wbraid", "dclid", "fbclid", "msclkid", "ttclid", "li_fat_id", "twclid", "epik", "ScCid"];
+
+  function detectarAppNavegador() {
+    var ua = navigator.userAgent || "";
+    if (/Instagram/i.test(ua)) return "instagram";
+    if (/FBAN|FBAV|FB_IAB|FBIOS|FB4A/i.test(ua)) return "facebook";
+    if (/musical_ly|Bytedance|TikTok/i.test(ua)) return "tiktok";
+    if (/LinkedInApp/i.test(ua)) return "linkedin";
+    if (/Pinterest/i.test(ua)) return "pinterest";
+    if (/Snapchat/i.test(ua)) return "snapchat";
+    if (/Twitter/i.test(ua)) return "twitter";
+    if (/\bGSA\//.test(ua)) return "google_app";
+    return null;
+  }
+
+  function pegarOrigem() {
+    var params = new URLSearchParams(window.location.search);
+    var origem = {
+      referrer: document.referrer || null,
+      host: window.location.hostname,
+      app_navegador: detectarAppNavegador(),
+      origem_site: params.get("relinq_origem"),
+    };
+    for (var i = 0; i < PARAMS_CLIQUE.length; i++) {
+      var valor = params.get(PARAMS_CLIQUE[i]);
+      if (valor) {
+        origem.click_id_tipo = PARAMS_CLIQUE[i].toLowerCase();
+        origem.click_id = valor;
+        break;
+      }
+    }
+    return origem;
   }
 
   function enviarPayload(payload) {
@@ -1206,6 +1261,6 @@
     };
   })();
 
-  // Dispara pageview automaticamente ao carregar
-  enviar("visita");
+  // Dispara pageview automaticamente ao carregar, com a origem da visita
+  enviarPayload(montarPayload("visita", pegarOrigem()));
 })();
