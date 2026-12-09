@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { getPool } from "../../lib/db";
+import { classificarOrigem, limparReferrer } from "../../lib/origem";
 
 // Rate limit bem simples em memória (protege contra flood básico).
 // Em produção com mais de 1 instância rodando, trocar por Redis.
@@ -86,24 +87,56 @@ function localizacaoDaRequisicao(req) {
   };
 }
 
-// As colunas pais/estado/cidade vêm da migration-5. Enquanto ela não rodar, o
-// tracker segue gravando do jeito antigo (nunca deixa de coletar por causa disso).
-let geoCache = { existe: false, ate: 0 };
+// Colunas opcionais da tabela events: pais/estado/cidade (migration-5) e a
+// origem da visita (migration-10). Enquanto a migration não rodar, o tracker
+// segue gravando sem elas (nunca deixa de coletar por causa disso).
+const COLUNAS_GEO = ["pais", "estado", "cidade"];
+const COLUNAS_ORIGEM = ["origem_canal", "origem_fonte", "referrer", "click_id_tipo", "click_id"];
+const COLUNAS_OPCIONAIS = COLUNAS_GEO.concat(COLUNAS_ORIGEM);
 
-async function colunasGeoExistem(pool) {
+let colunasCache = { campos: new Set(), ate: 0 };
+
+async function colunasOpcionais(pool) {
   const agora = Date.now();
-  if (agora < geoCache.ate) return geoCache.existe;
+  if (agora < colunasCache.ate) return colunasCache.campos;
   try {
     const [linhas] = await pool.query(
-      "SHOW COLUMNS FROM events WHERE Field IN ('pais', 'estado', 'cidade')"
+      "SHOW COLUMNS FROM events WHERE Field IN (" + COLUNAS_OPCIONAIS.map(() => "?").join(",") + ")",
+      COLUNAS_OPCIONAIS
     );
-    const existe = linhas.length === 3;
-    // Achou: confere de novo em 1 h. Não achou: tenta de novo em 1 min (logo após rodar a migration).
-    geoCache = { existe, ate: agora + (existe ? 3600000 : 60000) };
+    const campos = new Set(linhas.map((l) => l.Field));
+    const todas = campos.size === COLUNAS_OPCIONAIS.length;
+    // Tudo lá: confere de novo em 1 h. Faltando: tenta de novo em 1 min (logo após rodar a migration).
+    colunasCache = { campos, ate: agora + (todas ? 3600000 : 60000) };
   } catch (e) {
-    geoCache = { existe: false, ate: agora + 60000 };
+    colunasCache = { campos: new Set(), ate: agora + 60000 };
   }
-  return geoCache.existe;
+  return colunasCache.campos;
+}
+
+function temTodas(campos, lista) {
+  return lista.every((c) => campos.has(c));
+}
+
+// Sites cadastrados (slug, nome, domínio), pra reconhecer quando a visita veio
+// de outro site nosso. Cache curto: cadastrar um site novo já vale em 1 min.
+let sitesCache = { lista: [], ate: 0 };
+
+async function sitesNossos(pool) {
+  const agora = Date.now();
+  if (agora < sitesCache.ate) return sitesCache.lista;
+  try {
+    const [linhas] = await pool.query("SELECT slug, nome, dominio FROM sites");
+    sitesCache = { lista: linhas, ate: agora + 60000 };
+  } catch (e) {
+    sitesCache = { lista: [], ate: agora + 10000 };
+  }
+  return sitesCache.lista;
+}
+
+function textoCurto(valor, max) {
+  if (valor === undefined || valor === null || valor === "") return null;
+  return String(valor).slice(0, max);
 }
 
 export default async function handler(req, res) {
@@ -157,6 +190,13 @@ export default async function handler(req, res) {
     utm_term,
     respostas,      // opcional: conteúdo estruturado de uma etapa de onboarding (relinqTrackPasso),
                      // guardado à parte em "onboarding_respostas" — não afeta a contagem do funil
+    // De onde a pessoa veio (só na "visita" — ver pegarOrigem no tracker.js):
+    referrer,       // document.referrer
+    host,           // domínio da página (pra separar navegação interna)
+    click_id_tipo,  // gclid, fbclid, ttclid...
+    click_id,
+    app_navegador,  // navegador interno de app: instagram, facebook, tiktok...
+    origem_site,    // slug do site nosso que mandou a pessoa (?relinq_origem=)
   } = req.body || {};
 
   if (!site || !evento) {
@@ -199,38 +239,60 @@ export default async function handler(req, res) {
 
     const siteId = siteRows[0].id;
 
-    const valores = [
-      siteId,
-      evento,
-      rotulo || null,
-      pagina || null,
-      video_id || null,
-      valor === undefined || valor === null ? null : Number(valor),
-      visitor_id || null,
-      dispositivo || null,
-      utm_source || null,
-      utm_medium || null,
-      utm_campaign || null,
-      utm_content || null,
-      utm_term || null,
-    ];
+    const linha = {
+      site_id: siteId,
+      tipo_evento: evento,
+      rotulo: rotulo || null,
+      pagina: pagina || null,
+      video_id: video_id || null,
+      valor: valor === undefined || valor === null ? null : Number(valor),
+      visitor_id: visitor_id || null,
+      dispositivo: dispositivo || null,
+      utm_source: utm_source || null,
+      utm_medium: utm_medium || null,
+      utm_campaign: utm_campaign || null,
+      utm_content: utm_content || null,
+      utm_term: utm_term || null,
+    };
 
-    if (!vemDoGtm && (await colunasGeoExistem(pool))) {
+    const opcionais = await colunasOpcionais(pool);
+
+    if (!vemDoGtm && temTodas(opcionais, COLUNAS_GEO)) {
       const geo = localizacaoDaRequisicao(req);
-      await pool.query(
-        `INSERT INTO events
-          (site_id, tipo_evento, rotulo, pagina, video_id, valor, visitor_id, dispositivo, utm_source, utm_medium, utm_campaign, utm_content, utm_term, pais, estado, cidade)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        valores.concat([geo.pais, geo.estado, geo.cidade])
-      );
-    } else {
-      await pool.query(
-        `INSERT INTO events
-          (site_id, tipo_evento, rotulo, pagina, video_id, valor, visitor_id, dispositivo, utm_source, utm_medium, utm_campaign, utm_content, utm_term)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        valores
-      );
+      linha.pais = geo.pais;
+      linha.estado = geo.estado;
+      linha.cidade = geo.cidade;
     }
+
+    // Origem: só na visita, e só quando veio alguma pista (o tracker.js sempre
+    // manda o host; uma "visita" disparada à mão sem nada fica em branco).
+    const temPistaDeOrigem = host || referrer || utm_source || click_id_tipo || origem_site || app_navegador;
+    if (!vemDoGtm && evento === "visita" && temPistaDeOrigem && temTodas(opcionais, COLUNAS_ORIGEM)) {
+      const referrerLimpo = limparReferrer(referrer);
+      const origem = classificarOrigem(
+        {
+          referrer: referrerLimpo,
+          host,
+          utm_source,
+          utm_medium,
+          click_id_tipo,
+          app_navegador,
+          origem_site,
+        },
+        await sitesNossos(pool)
+      );
+      linha.origem_canal = origem.canal;
+      linha.origem_fonte = textoCurto(origem.fonte, 100);
+      linha.referrer = referrerLimpo;
+      linha.click_id_tipo = textoCurto(click_id_tipo && String(click_id_tipo).toLowerCase(), 20);
+      linha.click_id = textoCurto(click_id, 255);
+    }
+
+    const colunas = Object.keys(linha);
+    await pool.query(
+      `INSERT INTO events (${colunas.join(", ")}) VALUES (${colunas.map(() => "?").join(", ")})`,
+      colunas.map((c) => linha[c])
+    );
 
     // Conteúdo estruturado de uma etapa de onboarding (respostas de múltipla
     // seleção, preço/duração, horário por dia da semana etc.) — guardado à

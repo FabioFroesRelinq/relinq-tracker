@@ -7,6 +7,7 @@ import EstadoVazio from "../components/EstadoVazio";
 import Esqueleto from "../components/Esqueleto";
 import { PontoLP } from "../components/coresLP";
 import { lerPeriodoInicial, salvarPeriodo } from "../lib/filtroUrl";
+import { buscarJson } from "../lib/buscarJson";
 
 function formatarData(date) {
   return date.toISOString().slice(0, 10);
@@ -19,6 +20,7 @@ export default function VisaoGeral() {
   );
   const [dataFim, setDataFim] = useState(formatarData(new Date()));
   const [dados, setDados] = useState(null);
+  const [erro, setErro] = useState("");
   const [carregando, setCarregando] = useState(true);
   const [infoSites, setInfoSites] = useState({}); // slug -> LP (pra pegar a cor)
   const [periodoHidratado, setPeriodoHidratado] = useState(false);
@@ -65,15 +67,26 @@ export default function VisaoGeral() {
   useEffect(
     function () {
       var primeiraCarga = true;
+      var cancelado = false;
+
+      // Período novo: descarta os números do período anterior pra não
+      // mostrá-los como se fossem deste, caso a primeira leitura falhe.
+      setDados(null);
+      setErro("");
 
       function carregarVisaoGeral() {
         if (primeiraCarga) setCarregando(true);
-        fetch("/api/visao-geral?inicio=" + dataInicio + "&fim=" + dataFim)
-          .then(function (r) {
-            return r.json();
-          })
+        buscarJson("/api/visao-geral?inicio=" + dataInicio + "&fim=" + dataFim)
           .then(function (resultado) {
+            if (cancelado) return;
             setDados(resultado);
+            setErro("");
+          })
+          .catch(function (e) {
+            if (!cancelado) setErro(e.message);
+          })
+          .finally(function () {
+            if (cancelado) return;
             setCarregando(false);
             primeiraCarga = false;
           });
@@ -83,6 +96,7 @@ export default function VisaoGeral() {
       var intervalo = setInterval(carregarVisaoGeral, 10000); // atualiza sozinho a cada 10s
 
       return function () {
+        cancelado = true;
         clearInterval(intervalo);
       };
     },
@@ -117,6 +131,12 @@ export default function VisaoGeral() {
       </div>
       </div>
 
+      {erro && (
+        <p className="login-erro" role="alert">
+          Não foi possível atualizar agora ({erro}).{dados ? " Mostrando a última leitura." : ""}
+        </p>
+      )}
+
       {carregando && <Esqueleto cartoes={0} secoes={1} />}
 
       {!carregando && dados && dados.sites.length === 0 && (
@@ -137,10 +157,10 @@ export default function VisaoGeral() {
             <thead>
               <tr>
                 <th>LP</th>
-                <th>Visitas</th>
-                <th>Cliques</th>
-                <th>Conversões</th>
-                <th>Taxa de conversão</th>
+                <th className="num">Visitas</th>
+                <th className="num">Cliques</th>
+                <th className="num">Conversões</th>
+                <th className="num">Taxa de conversão</th>
                 <th></th>
               </tr>
             </thead>
@@ -149,16 +169,16 @@ export default function VisaoGeral() {
                 return (
                   <tr key={s.slug}>
                     <td>
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+                      <span className="lp-nome">
                         <PontoLP site={infoSites[s.slug] || { id: s.id }} />
                         {s.nome}
                       </span>
                     </td>
-                    <td>{s.visitas}</td>
-                    <td>{s.cliques}</td>
-                    <td>{s.conversoes}</td>
-                    <td>{s.taxaConversao}%</td>
-                    <td>
+                    <td className="num">{s.visitas}</td>
+                    <td className="num">{s.cliques}</td>
+                    <td className="num">{s.conversoes}</td>
+                    <td className="num">{s.taxaConversao}%</td>
+                    <td className="num">
                       <Link href={"/?site=" + s.slug}>Ver detalhes</Link>
                     </td>
                   </tr>

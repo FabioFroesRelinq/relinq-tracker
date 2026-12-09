@@ -86,7 +86,7 @@ function CartaoSaude({ s, copiado, aoCopiar }) {
     <article className={estilos.cartao}>
       <header className={estilos.topo}>
         <div className={estilos.nome}>
-          <PontoLP site={s} tamanho={12} />
+          <PontoLP site={s} tamanho={10} />
           <div>
             <h2>{s.nome}</h2>
             <span className={estilos.dominio}>{s.dominio || s.slug}</span>

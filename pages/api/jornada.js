@@ -1,5 +1,6 @@
 import { getPool } from "../../lib/db";
 import { infoFuso } from "../../lib/fuso";
+import { origemDoEvento, ehEntradaExterna } from "../../lib/origem";
 
 // Passo especial: dados de quem se cadastra dentro do onboarding, lidos da
 // própria tela pelo tracker.js (negócio, e-mail, celular, nome). Não é uma
@@ -8,6 +9,45 @@ const PASSO_CADASTRO = "dados_cadastro";
 // Desfecho do fluxo (free ou pago, plano, ciclo, forma de pagamento): vem
 // anexado ao "quiz_finalizado" pelo tracker.js. Também é mostrado à parte.
 const PASSO_FIM = "quiz_finalizado";
+
+// Colunas de origem (migration-10). Sem elas a busca cai pra consulta antiga e
+// a origem sai só das UTMs.
+const SELECT_ORIGEM = ", e.origem_canal, e.origem_fonte, e.referrer, e.click_id_tipo";
+
+async function consultarComOrigem(pool, sqlComOrigem, sqlSemOrigem, params) {
+  try {
+    const [linhas] = await pool.query(sqlComOrigem, params);
+    return linhas;
+  } catch (erro) {
+    if (erro && erro.code === "ER_BAD_FIELD_ERROR") {
+      const [linhas] = await pool.query(sqlSemOrigem, params);
+      return linhas;
+    }
+    throw erro;
+  }
+}
+
+// Entradas de fora (cada vez que a pessoa chegou de algum lugar), em ordem.
+// Recarregar a página repete o mesmo referrer: entradas seguidas iguais na
+// mesma LP viram uma só.
+function entradasDaJornada(eventos) {
+  const entradas = [];
+  eventos.forEach(function (ev) {
+    if (!ehEntradaExterna(ev.origem)) return;
+    const anterior = entradas[entradas.length - 1];
+    if (
+      anterior &&
+      anterior.canal === ev.origem.canal &&
+      anterior.fonte === ev.origem.fonte &&
+      anterior.site_nome === ev.site_nome &&
+      anterior.campanha === ev.origem.campanha
+    ) {
+      return;
+    }
+    entradas.push(Object.assign({}, ev.origem, { site_nome: ev.site_nome, pagina: ev.pagina, criado_em: ev.criado_em }));
+  });
+  return entradas;
+}
 
 function escaparLike(texto) {
   return String(texto).replace(/[\\%_]/g, "\\$&");
@@ -173,6 +213,38 @@ async function listarPessoas(pool, desl, { q, limite, offset }) {
         console.error("Erro ao buscar desfechos da lista:", erro);
       }
     }
+
+    // De onde cada um veio: a primeira entrada de fora (primeiro toque) e a
+    // última antes do cadastro (último toque), só pra quem está nesta página.
+    try {
+      const marcadores = itens.map(function () { return "?"; }).join(",");
+      const sqlVisitas = function (extra) {
+        return `SELECT e.visitor_id, e.tipo_evento, e.utm_source, e.utm_medium, e.utm_campaign${extra}
+         FROM events e
+         WHERE e.tipo_evento = 'visita' AND e.visitor_id IN (${marcadores})
+         ORDER BY e.criado_em ASC, e.id ASC`;
+      };
+      const visitas = await consultarComOrigem(
+        pool,
+        sqlVisitas(SELECT_ORIGEM),
+        sqlVisitas(""),
+        itens.map(function (i) { return i.visitor_id; })
+      );
+      const primeira = {};
+      const ultima = {};
+      visitas.forEach(function (v) {
+        const origem = origemDoEvento(v);
+        if (!ehEntradaExterna(origem)) return;
+        if (!primeira[v.visitor_id]) primeira[v.visitor_id] = origem;
+        ultima[v.visitor_id] = origem;
+      });
+      itens.forEach(function (i) {
+        i.origem = primeira[i.visitor_id] || null;
+        i.origem_ultima = ultima[i.visitor_id] || null;
+      });
+    } catch (erro) {
+      console.error("Erro ao buscar origem da lista:", erro);
+    }
   }
 
   return { total: completas.length, itens };
@@ -199,16 +271,34 @@ export default async function handler(req, res) {
 
     // Busca o histórico completo de um visitante específico, em qualquer LP
     if (visitor_id) {
-      const [eventos] = await pool.query(
-        `SELECT e.tipo_evento, e.rotulo, e.pagina, e.video_id, e.valor,
+      const sqlEventos = function (extra) {
+        return `SELECT e.tipo_evento, e.rotulo, e.pagina, e.video_id, e.valor,
+                e.utm_source, e.utm_medium, e.utm_campaign${extra},
                 DATE_FORMAT(DATE_ADD(e.criado_em, INTERVAL ${desl} MINUTE), '%Y-%m-%d %H:%i:%s') AS criado_em,
                 s.nome AS site_nome, s.slug AS site_slug
          FROM events e
          JOIN sites s ON s.id = e.site_id
          WHERE e.visitor_id = ?
-         ORDER BY e.criado_em ASC, e.id ASC`,
-        [visitor_id]
-      );
+         ORDER BY e.criado_em ASC, e.id ASC`;
+      };
+      const linhasEventos = await consultarComOrigem(pool, sqlEventos(SELECT_ORIGEM), sqlEventos(""), [visitor_id]);
+
+      // Cada evento leva só o que a tela usa; a origem já vem classificada
+      // (null em tudo que não é visita).
+      const eventos = linhasEventos.map(function (ev) {
+        return {
+          tipo_evento: ev.tipo_evento,
+          rotulo: ev.rotulo,
+          pagina: ev.pagina,
+          video_id: ev.video_id,
+          valor: ev.valor,
+          criado_em: ev.criado_em,
+          site_nome: ev.site_nome,
+          site_slug: ev.site_slug,
+          origem: origemDoEvento(ev),
+        };
+      });
+      const entradas = entradasDaJornada(eventos);
 
       // Conteúdo detalhado das respostas de onboarding desse visitante
       // (migration-8, opcional) — mostrado à parte da linha do tempo acima,
@@ -311,7 +401,7 @@ export default async function handler(req, res) {
         }
       }
 
-      return res.status(200).json({ visitor_id, eventos, respostasOnboarding, cadastro, desfecho });
+      return res.status(200).json({ visitor_id, eventos, entradas, respostasOnboarding, cadastro, desfecho });
     }
 
     // Busca candidatos por um pedaço de texto no rótulo (ex: e-mail

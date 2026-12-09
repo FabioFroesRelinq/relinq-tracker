@@ -9,6 +9,7 @@ import AvisosCards from "../components/AvisosCards";
 import nomeFuso from "../components/nomeFuso";
 import { nomeEstado } from "../components/geo";
 import { metaDoEscopo, resumoDaMeta } from "../lib/perfil";
+import { buscarJson } from "../lib/buscarJson";
 import useAvisoCards, { tocarSom } from "../components/useAvisoCards";
 import estilos from "../styles/tv.module.css";
 
@@ -107,6 +108,8 @@ function nomeClique(tipo) {
 // Modo TV: um painel de números grandes que alterna sozinho entre as LPs.
 export default function ModoTV() {
   const [sites, setSites] = useState([]);
+  const [sitesCarregados, setSitesCarregados] = useState(false);
+  const [erroSites, setErroSites] = useState("");
   // Avisos de "Novo card criado" + faixa com os últimos cards de hoje
   const avisosTv = useAvisoCards({ comRecentes: true });
   const [indice, setIndice] = useState(0);
@@ -146,14 +149,32 @@ export default function ModoTV() {
     [periodo, intervalo, selecionadas]
   );
 
+  // A TV fica ligada sozinha: se a lista de LPs falhar, tenta de novo a
+  // cada 30s em vez de ficar parada dizendo que não há LP cadastrada.
   useEffect(function () {
-    fetch("/api/sites")
-      .then(function (r) {
-        return r.json();
-      })
-      .then(function (lista) {
-        if (Array.isArray(lista)) setSites(lista);
-      });
+    var cancelado = false;
+    var nova = null;
+
+    function carregarSites() {
+      buscarJson("/api/sites")
+        .then(function (lista) {
+          if (cancelado) return;
+          setSites(lista);
+          setErroSites("");
+          setSitesCarregados(true);
+        })
+        .catch(function (e) {
+          if (cancelado) return;
+          setErroSites(e.message);
+          nova = setTimeout(carregarSites, 30000);
+        });
+    }
+
+    carregarSites();
+    return function () {
+      cancelado = true;
+      clearTimeout(nova);
+    };
   }, []);
 
   // Opções: "todas as LPs" (soma, se houver mais de uma) + cada LP.
@@ -519,7 +540,14 @@ export default function ModoTV() {
         </Link>
       </div>
 
-      {!slide && (
+      {!slide && erroSites && (
+        <div className={estilos.vazio}>
+          <h1>Não foi possível carregar as LPs</h1>
+          <p>{erroSites}. Tentando de novo a cada 30 segundos…</p>
+        </div>
+      )}
+
+      {!slide && !erroSites && sitesCarregados && (
         <div className={estilos.vazio}>
           <h1>Nenhuma LP cadastrada</h1>
           <Link href="/sites" className="btn">
@@ -571,8 +599,8 @@ export default function ModoTV() {
           ) : (
             <>
               <div className={estilos.grade}>
-                <CartaoKpi rotulo="Visitantes únicos" valor={fmtN(visitantes)} acento={slide.slug === "todas" ? "#6366f1" : corDaLP(slide)} serie={serie(dados, "visitantes")} />
-                <CartaoKpi rotulo="Cliques" valor={fmtN(cliques)} acento="#f59e0b" serie={serie(dados, "cliques")} />
+                <CartaoKpi rotulo="Visitantes únicos" valor={fmtN(visitantes)} acento={slide.slug === "todas" ? "#5e6ad2" : corDaLP(slide)} serie={serie(dados, "visitantes")} />
+                <CartaoKpi rotulo="Cliques" valor={fmtN(cliques)} acento="#e0a43a" serie={serie(dados, "cliques")} />
                 {metaTv && resumoDaMeta(metaTv, kpisTV(dados)) ? (
                   (function () {
                     var dm = resumoDaMeta(metaTv, kpisTV(dados));
@@ -582,7 +610,7 @@ export default function ModoTV() {
                           destaque="Meta"
                           rotulo={dm.rotuloContagem}
                           valor={dm.contagem === null ? "—" : fmtN(dm.contagem)}
-                          acento="#14b8a6"
+                          acento="#34a99a"
                           secundario={dm.medida ? null : "abertura ainda não medida"}
                           serie={dm.medida ? serie(dados, dm.chaveSerie) : null}
                         />
@@ -590,7 +618,7 @@ export default function ModoTV() {
                           destaque="Meta"
                           rotulo={dm.rotuloTaxa}
                           valor={dm.taxa === null ? "—" : fmtPct1(dm.taxa)}
-                          acento="#14b8a6"
+                          acento="#34a99a"
                           secundario={dm.notaTaxa}
                         />
                       </>
@@ -598,13 +626,13 @@ export default function ModoTV() {
                   })()
                 ) : cards > 0 ? (
                   <>
-                    <CartaoKpi rotulo="Cards criados" valor={fmtN(cards)} acento="#14b8a6" serie={serie(dados, "cards")} />
-                    <CartaoKpi rotulo="Taxa de cards" valor={fmtPct1(taxaCards)} acento="#14b8a6" secundario="dos visitantes únicos" />
+                    <CartaoKpi rotulo="Cards criados" valor={fmtN(cards)} acento="#34a99a" serie={serie(dados, "cards")} />
+                    <CartaoKpi rotulo="Taxa de cards" valor={fmtPct1(taxaCards)} acento="#34a99a" secundario="dos visitantes únicos" />
                   </>
                 ) : (
                   <>
-                    <CartaoKpi rotulo="Conversões" valor={fmtN(conversoes)} acento="#22c55e" serie={serie(dados, "conversoes")} />
-                    <CartaoKpi rotulo="Taxa de conversão" valor={fmtPct1(taxaConversao)} acento="#22c55e" secundario={leads > 0 ? fmtN(leads) + " leads capturados" : null} />
+                    <CartaoKpi rotulo="Conversões" valor={fmtN(conversoes)} acento="#3fb67b" serie={serie(dados, "conversoes")} />
+                    <CartaoKpi rotulo="Taxa de conversão" valor={fmtPct1(taxaConversao)} acento="#3fb67b" secundario={leads > 0 ? fmtN(leads) + " leads capturados" : null} />
                   </>
                 )}
               </div>

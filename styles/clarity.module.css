@@ -1,0 +1,106 @@
+/* Estilos exclusivos da página /clarity. Reaproveita as classes globais
+   (cards, secao, grade-2, barras-h, tabelas) e só define aqui o que é novo. */
+
+.aviso {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  border-radius: var(--raio);
+  border: 1px solid color-mix(in srgb, var(--alerta) 35%, transparent);
+  background: var(--alerta-suave);
+  color: var(--texto);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.avisoOk {
+  border-color: color-mix(in srgb, var(--sucesso) 35%, transparent);
+  background: var(--sucesso-suave);
+}
+
+.passos {
+  margin: 4px auto 16px;
+  padding-left: 20px;
+  max-width: 560px;
+  text-align: left;
+  color: var(--texto-medio);
+  font-size: 0.8125rem;
+  line-height: 1.7;
+}
+
+.passos code {
+  font-size: 0.75rem;
+}
+
+.semMargem {
+  margin-top: 0;
+}
+
+.cota {
+  color: var(--texto-mudo);
+}
+
+.pagina {
+  display: block;
+  max-width: 360px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--texto-forte);
+  font-weight: 500;
+}
+
+.host {
+  display: block;
+  color: var(--texto-mudo);
+  font-size: 0.75rem;
+}
+
+.alto {
+  color: var(--perigo);
+  font-weight: 600;
+}
+
+.controles {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.mais {
+  margin-top: 12px;
+}
+
+.nota {
+  margin: 12px 0 0;
+  color: var(--texto-mudo);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.bruto summary {
+  cursor: pointer;
+  font-size: 0.9375rem;
+  font-weight: 650;
+  color: var(--texto-forte);
+}
+
+.bruto pre {
+  max-height: 420px;
+  overflow: auto;
+  margin: 8px 0 16px;
+  padding: 12px;
+  border-radius: var(--raio-sm);
+  background: var(--fundo);
+  border: 1px solid var(--borda);
+  font-family: var(--fonte-mono);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.bruto h3 {
+  margin: 16px 0 0;
+}

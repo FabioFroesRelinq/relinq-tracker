@@ -5,6 +5,7 @@ import EstadoVazio from "../components/EstadoVazio";
 import Esqueleto from "../components/Esqueleto";
 import { PontoLP } from "../components/coresLP";
 import { lerSiteInicial, salvarSite, lerPeriodoInicial, salvarPeriodo } from "../lib/filtroUrl";
+import { buscarJson } from "../lib/buscarJson";
 
 function formatarData(date) {
   return date.toISOString().slice(0, 10);
@@ -28,6 +29,7 @@ export default function Clientes() {
   const [dataFim, setDataFim] = useState(formatarData(new Date()));
   const [filtroHidratado, setFiltroHidratado] = useState(false);
   const [clientes, setClientes] = useState(null);
+  const [erro, setErro] = useState("");
   const [semTabela, setSemTabela] = useState(false);
   const [carregando, setCarregando] = useState(true);
   const [busca, setBusca] = useState("");
@@ -74,18 +76,20 @@ export default function Clientes() {
       if (!filtroHidratado || dataInicio > dataFim) return;
       var cancelado = false;
       setCarregando(true);
-      fetch("/api/clientes?site=" + siteSelecionado + "&inicio=" + dataInicio + "&fim=" + dataFim)
-        .then(function (r) {
-          return r.json();
-        })
+      setErro("");
+      buscarJson("/api/clientes?site=" + siteSelecionado + "&inicio=" + dataInicio + "&fim=" + dataFim)
         .then(function (json) {
           if (cancelado) return;
           setClientes(json.clientes || []);
           setSemTabela(!!json.semTabela);
           setCarregando(false);
         })
-        .catch(function () {
+        .catch(function (e) {
           if (cancelado) return;
+          // Sem isso a tela dizia "Nenhum cliente nesse período", escondendo a falha.
+          setClientes(null);
+          setSemTabela(false);
+          setErro(e.message);
           setCarregando(false);
         });
       return function () {
@@ -155,12 +159,16 @@ export default function Clientes() {
             placeholder="Buscar por nome, e-mail ou empresa"
             value={busca}
             onChange={function (e) { setBusca(e.target.value); }}
-            style={{ marginLeft: "auto", minWidth: 220 }}
+            style={{ marginLeft: "auto", minWidth: 280 }}
           />
         </div>
       </div>
 
       {carregando && <Esqueleto cartoes={0} secoes={1} />}
+
+      {!carregando && erro && (
+        <EstadoVazio titulo="Não foi possível carregar os clientes" texto={erro + ". Tente recarregar a página em instantes."} />
+      )}
 
       {!carregando && semTabela && (
         <EstadoVazio
@@ -195,18 +203,21 @@ export default function Clientes() {
               {listaFiltrada.map(function (c) {
                 return (
                   <tr key={c.id}>
-                    <td>{c.nome || "—"}</td>
+                    <td className="nowrap"><strong style={{ fontWeight: 500, color: "var(--texto-forte)" }}>{c.nome || "—"}</strong></td>
                     <td>
                       {c.email || "—"}
-                      {c.celular ? <div style={{ color: "var(--texto-mudo)", fontSize: "0.85em" }}>{c.celular}</div> : null}
+                      {c.celular ? <span className="sub-linha">{c.celular}</span> : null}
                     </td>
                     <td>{c.empresa || "—"}</td>
-                    <td>{c.plano ? c.plano + (c.ciclo ? " (" + c.ciclo + ")" : "") : "—"}</td>
+                    <td className="nowrap">
+                      {c.plano || "—"}
+                      {c.plano && c.ciclo ? <span className="sub-linha">{c.ciclo}</span> : null}
+                    </td>
                     <td>{c.cupom || "—"}</td>
                     <td>
                       {c.siteSlug ? (
-                        <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-                          <PontoLP site={infoSites[c.siteSlug]} />
+                        <span className="lp-nome">
+                          <PontoLP site={infoSites[c.siteSlug]} tamanho={8} />
                           {c.siteNome}
                         </span>
                       ) : (
@@ -215,12 +226,15 @@ export default function Clientes() {
                     </td>
                     <td>
                       {c.converteu ? (
-                        <span style={{ color: "var(--sucesso)" }}>Sim</span>
+                        <span className="selo-status selo-ok">Sim</span>
                       ) : (
-                        <span style={{ color: "var(--texto-mudo)" }}>Não</span>
+                        <span className="selo-status selo-neutro">Não</span>
                       )}
                     </td>
-                    <td>{dataHoraBR(c.criadoEm)}</td>
+                    <td className="nowrap">
+                      {dataHoraBR(c.criadoEm).split(" ")[0]}
+                      <span className="sub-linha">{dataHoraBR(c.criadoEm).split(" ")[1]}</span>
+                    </td>
                   </tr>
                 );
               })}

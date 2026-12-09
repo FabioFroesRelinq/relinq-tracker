@@ -24,9 +24,9 @@ export async function middleware(req) {
 }
 
 // Só essas rotas passam pelo middleware — /api/track, /api/lead-checkout,
-// /tracker.js e /login ficam de fora da lista, então continuam acessíveis
-// sem sessão (a segunda tem seu próprio segredo compartilhado, ver
-// pages/api/lead-checkout.js).
+// /api/clarity-coletar, /tracker.js e /login ficam de fora da lista, então
+// continuam acessíveis sem sessão (/api/lead-checkout e /api/clarity-coletar
+// têm cada uma seu próprio segredo, ver os arquivos em pages/api/).
 export const config = {
   matcher: [
     "/",
@@ -54,5 +54,7 @@ export const config = {
     "/saude",
     "/api/saude",
     "/api/cards-novos",
+    "/clarity",
+    "/api/clarity",
   ],
 };

@@ -76,6 +76,20 @@
  * inclui ?relinq_visitor=... automaticamente — o destino só precisa
  * repassar esse parâmetro adiante até a página final onde o evento é
  * disparado (ex: a página de "pagamento aprovado").
+ *
+ * ORIGEM DO VISITANTE (automático): toda "visita" leva junto de onde a pessoa
+ * veio — referrer, UTMs, ID de clique de anúncio (gclid, fbclid, ttclid...),
+ * navegador interno de app (Instagram, Facebook, TikTok) e, quando veio por
+ * link de outro site nosso, ?relinq_origem=slug (adicionado sozinho nos links
+ * que saem pra outro domínio, junto do relinq_visitor). O servidor classifica
+ * em canal + fonte (ex: "Busca orgânica · Google", "IA · ChatGPT",
+ * "Rede social · Instagram", "Site Relinq · Relinq Beauty") — ver lib/origem.js.
+ *
+ * MICROSOFT CLARITY (automático): o tracker também carrega o Clarity
+ * (gravação de sessões e mapas de calor), com as tags relinq_site e
+ * relinq_visitor em cada sessão e os eventos do tracker repassados como
+ * eventos do Clarity. Pra desligar numa LP: data-clarity="off" no <script>.
+ * Os números agregados aparecem na aba /clarity do painel.
  */
 (function () {
   var scriptTag = document.currentScript;
@@ -126,6 +140,64 @@
     visitorId = visitorDaUrl || "v_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 10);
   }
 
+  // --- Microsoft Clarity (gravação de sessões e mapas de calor) ---
+  // Carrega o Clarity junto com o tracker, então toda LP que tem o tracker
+  // passa a ser gravada sem precisar colar outro script. Cada sessão leva as
+  // tags "relinq_site" (slug da LP) e "relinq_visitor" (o mesmo ID da
+  // Jornada no painel): no Clarity, filtre por Tags personalizadas pra achar
+  // a gravação de uma LP ou de uma pessoa específica.
+  // Pra desligar numa LP: data-clarity="off" no <script> do tracker.
+  // Se a página já carrega o próprio Clarity, o tracker não carrega outro:
+  // só acrescenta as tags no que já existe.
+  var CLARITY_PROJETO = "zqir98b6vc";
+  var clarityLigado = (function iniciarClarity() {
+    var opcao = (scriptTag.getAttribute("data-clarity") || "").toLowerCase();
+    if (opcao === "off" || opcao === "false" || opcao === "0") return false;
+    try {
+      if (typeof window.clarity !== "function") {
+        (function (c, l, a, r, i, t, y) {
+          c[a] =
+            c[a] ||
+            function () {
+              (c[a].q = c[a].q || []).push(arguments);
+            };
+          t = l.createElement(r);
+          t.async = 1;
+          t.src = "https://www.clarity.ms/tag/" + i;
+          y = l.getElementsByTagName(r)[0];
+          y.parentNode.insertBefore(t, y);
+        })(window, document, "clarity", "script", CLARITY_PROJETO);
+      }
+      window.clarity("identify", visitorId, undefined, undefined, visitorId);
+      window.clarity("set", "relinq_visitor", visitorId);
+      window.clarity("set", "relinq_site", site);
+      return true;
+    } catch (e) {
+      return false; // Clarity nunca pode quebrar o tracker nem a LP
+    }
+  })();
+
+  // Repassa os eventos do tracker pro Clarity ("Eventos inteligentes" lá),
+  // pra filtrar gravações por "quem clicou no WhatsApp", "quem converteu"...
+  // Os eventos contínuos (rolagem, tempo, progresso de vídeo) ficam de fora
+  // porque o Clarity já mede isso sozinho. Conversão e cliques pedem
+  // prioridade de gravação ("upgrade"), que só faz diferença se o projeto
+  // passar de 100 mil sessões/dia e o Clarity começar a amostrar.
+  var CLARITY_SEM_EVENTO = { visita: 1, scroll_profundidade: 1, tempo_pagina: 1, video_progress: 1 };
+
+  function repassarAoClarity(evento) {
+    if (!clarityLigado || !evento || CLARITY_SEM_EVENTO[evento]) return;
+    try {
+      window.clarity("event", evento);
+      if (evento === "conversao") {
+        window.clarity("set", "relinq_conversao", "sim");
+        window.clarity("upgrade", "conversao");
+      } else if (evento.indexOf("clique_") === 0) {
+        window.clarity("upgrade", evento);
+      }
+    } catch (e) {}
+  }
+
   // --- Propaga o mesmo visitor_id pra links que saem pra OUTRO domínio ---
   // Sem isso, ao clicar num link pra outro site (ex: quiz -> página de
   // vendas em domínio diferente), o próximo domínio geraria um visitor_id
@@ -142,8 +214,12 @@
           var url = new URL(href, window.location.href);
           if (url.protocol !== "http:" && url.protocol !== "https:") continue;
           if (url.hostname === window.location.hostname) continue; // mesmo domínio: localStorage já resolve sozinho
-          if (url.searchParams.get("relinq_visitor") === visitorId) continue; // já marcado
+          if (url.searchParams.get("relinq_visitor") === visitorId && url.searchParams.get("relinq_origem") === site) continue; // já marcado
           url.searchParams.set("relinq_visitor", visitorId);
+          // De qual site nosso a pessoa saiu: o destino (se também tiver o
+          // tracker) registra a visita como vinda deste site, mesmo que o
+          // navegador não mande referrer.
+          url.searchParams.set("relinq_origem", site);
           links[i].setAttribute("href", url.toString());
         } catch (e) {
           // href inválido ou relativo estranho — ignora esse link
@@ -174,7 +250,51 @@
     };
   }
 
+  // --- De onde a pessoa veio (só vai junto da "visita") ---
+  // O painel classifica isso em canal + fonte (Google, ChatGPT, Instagram,
+  // outra LP nossa, anúncio...) — ver lib/origem.js. Aqui só coletamos:
+  //   referrer:       página anterior (document.referrer)
+  //   host:           domínio desta página (pra saber se é navegação interna)
+  //   click_id:       ID de clique de anúncio na URL (gclid, fbclid, ttclid...)
+  //   app_navegador:  navegador interno de app (Instagram, Facebook, TikTok...),
+  //                   que muitas vezes abre o link SEM referrer nenhum
+  //   origem_site:    ?relinq_origem= (link vindo de outro site nosso)
+  var PARAMS_CLIQUE = ["gclid", "gbraid", "wbraid", "dclid", "fbclid", "msclkid", "ttclid", "li_fat_id", "twclid", "epik", "ScCid"];
+
+  function detectarAppNavegador() {
+    var ua = navigator.userAgent || "";
+    if (/Instagram/i.test(ua)) return "instagram";
+    if (/FBAN|FBAV|FB_IAB|FBIOS|FB4A/i.test(ua)) return "facebook";
+    if (/musical_ly|Bytedance|TikTok/i.test(ua)) return "tiktok";
+    if (/LinkedInApp/i.test(ua)) return "linkedin";
+    if (/Pinterest/i.test(ua)) return "pinterest";
+    if (/Snapchat/i.test(ua)) return "snapchat";
+    if (/Twitter/i.test(ua)) return "twitter";
+    if (/\bGSA\//.test(ua)) return "google_app";
+    return null;
+  }
+
+  function pegarOrigem() {
+    var params = new URLSearchParams(window.location.search);
+    var origem = {
+      referrer: document.referrer || null,
+      host: window.location.hostname,
+      app_navegador: detectarAppNavegador(),
+      origem_site: params.get("relinq_origem"),
+    };
+    for (var i = 0; i < PARAMS_CLIQUE.length; i++) {
+      var valor = params.get(PARAMS_CLIQUE[i]);
+      if (valor) {
+        origem.click_id_tipo = PARAMS_CLIQUE[i].toLowerCase();
+        origem.click_id = valor;
+        break;
+      }
+    }
+    return origem;
+  }
+
   function enviarPayload(payload) {
+    repassarAoClarity(payload.evento);
     if (navigator.sendBeacon) {
       var blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
       navigator.sendBeacon(apiUrl, blob);
@@ -1206,6 +1326,6 @@
     };
   })();
 
-  // Dispara pageview automaticamente ao carregar
-  enviar("visita");
+  // Dispara pageview automaticamente ao carregar, com a origem da visita
+  enviarPayload(montarPayload("visita", pegarOrigem()));
 })();

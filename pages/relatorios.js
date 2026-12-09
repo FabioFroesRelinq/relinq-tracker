@@ -11,6 +11,7 @@ import Icone from "../components/Icones";
 import { PontoLP, corDaLP, corTextoSobre } from "../components/coresLP";
 import { Delta, DeltaPP, variacao } from "../components/Delta";
 import { lerSelecionadosInicial, salvarSelecionados, lerPeriodoInicial, salvarPeriodo } from "../lib/filtroUrl";
+import { buscarJson } from "../lib/buscarJson";
 import Ajuda from "../components/Ajuda";
 import AJUDA from "../lib/ajuda";
 import estilos from "../styles/relatorios.module.css";
@@ -53,7 +54,7 @@ function dataBR(str) {
 
 // ---------- Cálculos ----------
 
-var COR_ATUAL = "#6366f1";
+var COR_ATUAL = "#5e6ad2";
 var COR_ANTERIOR = "#94a3b8";
 
 var NOMES_DISPOSITIVO = {
@@ -66,19 +67,19 @@ var NOMES_DISPOSITIVO = {
 };
 
 var CORES_DISPOSITIVO = {
-  mobile: "#06b6d4",
-  desktop: "#6366f1",
-  tablet: "#f59e0b",
-  app_ios: "#a855f7",
-  app_android: "#22c55e",
+  mobile: "#3a9fd0",
+  desktop: "#5e6ad2",
+  tablet: "#e0a43a",
+  app_ios: "#a06ce0",
+  app_android: "#3fb67b",
   outro: "#64748b",
 };
 
 var METRICAS_GRAFICO = {
-  visitantes: { rotulo: "Visitantes únicos", tipo: "colunas", formatar: fmtNum, inteiro: true, cor: "#6366f1" },
-  visitas: { rotulo: "Visitas", tipo: "colunas", formatar: fmtNum, inteiro: true, cor: "#06b6d4" },
-  cards: { rotulo: "Cards criados", tipo: "colunas", formatar: fmtNum, inteiro: true, cor: "#14b8a6" },
-  tempo: { rotulo: "Tempo médio", tipo: "linha", formatar: fmtTempo, inteiro: false, cor: "#f59e0b" },
+  visitantes: { rotulo: "Visitantes únicos", tipo: "colunas", formatar: fmtNum, inteiro: true, cor: "#5e6ad2" },
+  visitas: { rotulo: "Visitas", tipo: "colunas", formatar: fmtNum, inteiro: true, cor: "#3a9fd0" },
+  cards: { rotulo: "Cards criados", tipo: "colunas", formatar: fmtNum, inteiro: true, cor: "#34a99a" },
+  tempo: { rotulo: "Tempo médio", tipo: "linha", formatar: fmtTempo, inteiro: false, cor: "#e0a43a" },
 };
 
 function pct(parte, total) {
@@ -460,13 +461,12 @@ export default function Relatorios() {
   );
 
   useEffect(function () {
-    fetch("/api/sites")
-      .then(function (r) {
-        return r.json();
-      })
+    // Só alimenta o seletor de LPs; se falhar, o próprio relatório já mostra o erro.
+    buscarJson("/api/sites")
       .then(function (lista) {
         if (Array.isArray(lista)) setSites(lista);
-      });
+      })
+      .catch(function () {});
   }, []);
 
   useEffect(
@@ -601,7 +601,7 @@ export default function Relatorios() {
         [25, 50, 75, 100].map(function (marco) {
           return {
             rotulo: "Chegaram a " + marco + "% da página",
-            cor: "#a78bfa",
+            cor: "#9a86ec",
             atual: atual.scroll[marco],
             anterior: anterior ? anterior.scroll[marco] : null,
             n: atual.scrollN[marco],
@@ -767,7 +767,7 @@ export default function Relatorios() {
             <CartaoKpi
               rotulo="Visitantes únicos"
               valor={fmtNum(atual.visitantes)}
-              acento="#6366f1"
+              acento="#5e6ad2"
               serie={serieVisitantes}
               rodape={
                 comparando && (
@@ -781,7 +781,7 @@ export default function Relatorios() {
             <CartaoKpi
               rotulo="Visitas"
               valor={fmtNum(atual.visitas)}
-              acento="#06b6d4"
+              acento="#3a9fd0"
               serie={serieVisitas}
               rodape={
                 comparando && (
@@ -795,7 +795,7 @@ export default function Relatorios() {
             <CartaoKpi
               rotulo={<>Tempo médio na página<Ajuda texto={AJUDA.tempoNaPagina} /></>}
               valor={fmtTempo(atual.tempoMedio)}
-              acento="#f59e0b"
+              acento="#e0a43a"
               rodape={
                 comparando && (
                   <>
@@ -808,7 +808,7 @@ export default function Relatorios() {
             <CartaoKpi
               rotulo={<>Rolaram até 50%<Ajuda texto={AJUDA.profundidadeRolagem} /></>}
               valor={fmtPct(atual.scroll[50])}
-              acento="#a78bfa"
+              acento="#9a86ec"
               rodape={
                 comparando && (
                   <>
@@ -822,7 +822,7 @@ export default function Relatorios() {
               <CartaoKpi
                 rotulo="Cards criados"
                 valor={fmtNum(atual.cards)}
-                acento="#14b8a6"
+                acento="#34a99a"
                 serie={serieCards}
                 rodape={
                   comparando && (
@@ -838,7 +838,7 @@ export default function Relatorios() {
               <CartaoKpi
                 rotulo="Taxa de cards"
                 valor={fmtPct(atual.taxaCard)}
-                acento="#14b8a6"
+                acento="#34a99a"
                 rodape={
                   <>
                     {comparando && <DeltaPP atual={atual.taxaCard} anterior={anterior.taxaCard} />}
@@ -905,6 +905,7 @@ export default function Relatorios() {
             )}
           </Secao>
 
+          <div className="grade-2">
           {/* --- Dispositivo --- */}
           <Secao
             id="dispositivo"
@@ -914,7 +915,7 @@ export default function Relatorios() {
             extra={<Ajuda texto={AJUDA.dispositivo} />}
           >
             <BarrasComparativas linhas={linhasDispositivo} comparando={comparando} />
-            {comparando && <p className={estilos.nota}>A marca branca em cada barra indica o valor do período anterior.</p>}
+            {comparando && <p className={estilos.nota}>O traço em cada barra indica o valor do período anterior.</p>}
           </Secao>
 
           {/* --- Rolagem --- */}
@@ -923,9 +924,11 @@ export default function Relatorios() {
             <p className={estilos.nota}>
               Percentual dos visitantes únicos que chegaram a cada marco. Quem chega a 100% também conta nos marcos
               anteriores.
-              {comparando ? " A marca branca indica o período anterior." : ""}
+              {comparando ? " O traço indica o período anterior." : ""}
             </p>
           </Secao>
+
+          </div>
 
           {/* --- Comparação entre LPs --- */}
           <Secao id="lps" titulo="Comparação entre LPs" aberta={!fechadas.lps} aoAlternar={alternarSecao}>
@@ -952,7 +955,7 @@ export default function Relatorios() {
                     return (
                       <tr key={l.slug}>
                         <td>
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+                          <span className="lp-nome">
                             <PontoLP site={mapaSites[l.slug] || null} />
                             {l.nome}
                           </span>
@@ -963,7 +966,7 @@ export default function Relatorios() {
                   })}
                   {linhasLP.length > 1 && (
                     <tr className={estilos.linhaTotal}>
-                      <td>Todas as selecionadas</td>
+                      <td className="nowrap">Todas as selecionadas</td>
                       {celulasLP(atual, anterior)}
                     </tr>
                   )}

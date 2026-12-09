@@ -1,18 +1,19 @@
-/* Menu lateral fixo (desktop) e gaveta (celular). */
+/* Menu lateral fixo (desktop) e gaveta (celular), barra superior. */
 
 .app {
   min-height: 100vh;
 }
 
+/* ---------- Menu lateral (azul-marinho nos dois temas) ---------- */
 .lateral {
   position: fixed;
   inset: 0 auto 0 0;
-  width: 244px;
+  width: 240px;
   display: flex;
   flex-direction: column;
-  padding: 20px 14px 16px;
-  background: var(--lateral);
-  border-right: 1px solid var(--borda);
+  padding: 0 12px 12px;
+  background: var(--menu-fundo);
+  border-right: 1px solid var(--menu-borda);
   z-index: 40;
   overflow-y: auto;
 }
@@ -21,52 +22,107 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 2px 10px 22px;
+  height: 60px;
+  padding: 0 8px;
+  margin: 0 -12px 16px;
+  padding-left: 20px;
+  border-bottom: 1px solid var(--menu-borda);
+}
+
+/* logo sempre branco sobre o azul-marinho */
+.logo {
+  height: 22px;
+  filter: brightness(0) invert(1) !important;
 }
 
 .produto {
-  font-size: 0.78rem;
-  font-weight: 700;
-  color: var(--texto-mudo);
-  padding: 3px 8px;
-  border: 1px solid var(--borda-forte);
-  border-radius: 999px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--menu-texto-forte);
+  padding-left: 10px;
+  border-left: 1px solid var(--menu-borda);
+  line-height: 20px;
 }
 
 .nav {
   display: flex;
   flex-direction: column;
+  gap: 20px;
+}
+
+.grupo {
+  display: flex;
+  flex-direction: column;
   gap: 2px;
 }
 
+.grupoTitulo {
+  padding: 0 10px 6px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--menu-mudo);
+}
+
 .item {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
-  padding: 10px 12px;
+  height: 36px;
+  padding: 0 10px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--raio-sm);
   background: none;
-  color: var(--texto-suave);
+  color: var(--menu-texto);
   font-family: inherit;
-  font-size: 0.92rem;
-  font-weight: 600;
+  font-size: 0.8125rem;
+  font-weight: 500;
   text-align: left;
   text-decoration: none;
   cursor: pointer;
-  transition: background 0.15s, color 0.15s;
+  transition: background 0.12s, color 0.12s;
+}
+
+.item svg {
+  flex-shrink: 0;
+  color: var(--menu-mudo);
+  transition: color 0.12s;
 }
 
 .item:hover {
-  background: var(--hover-item);
-  color: var(--texto-forte);
+  background: var(--menu-hover);
+  color: var(--menu-texto-forte);
+}
+
+.item:hover svg {
+  color: var(--menu-texto-forte);
 }
 
 .itemAtivo,
 .itemAtivo:hover {
-  background: var(--primaria-suave);
-  color: var(--primaria-texto);
+  background: var(--menu-ativo);
+  color: var(--menu-texto-forte);
+}
+
+.itemAtivo svg,
+.itemAtivo:hover svg {
+  color: var(--menu-destaque);
+}
+
+/* Barrinha à esquerda do item ativo */
+.itemAtivo::before {
+  content: "";
+  position: absolute;
+  left: -12px;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--menu-destaque);
 }
 
 .rodape {
@@ -75,34 +131,113 @@
   flex-direction: column;
   gap: 2px;
   padding-top: 12px;
-  border-top: 1px solid var(--borda);
+  border-top: 1px solid var(--menu-borda);
 }
 
+/* ---------- Área principal ---------- */
 .principal {
-  margin-left: 244px;
+  margin-left: 240px;
   min-width: 0;
+  /* corta as faixas "de ponta a ponta" do cabeçalho e da barra de filtros */
+  overflow-x: clip;
+}
+
+.barraTopo {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 60px;
+  padding: 0 var(--pad-x);
+  background: var(--superficie);
+  border-bottom: 1px solid var(--borda);
+}
+
+.migalha {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 0.8125rem;
+  color: var(--texto-mudo);
+  white-space: nowrap;
+}
+
+.migalhaSeta {
+  transform: rotate(-90deg);
+  color: var(--borda-forte);
+  flex-shrink: 0;
+}
+
+.migalhaAtual {
+  color: var(--texto-forte);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.barraTopoAcoes {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.botaoTopo {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-sm);
+  background: var(--superficie);
+  color: var(--texto-suave);
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+
+.botaoTopo:hover {
+  background: var(--superficie-3);
+  color: var(--texto-forte);
+}
+
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--primaria);
+  color: #fff;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  user-select: none;
 }
 
 .conteudo {
-  max-width: 1400px;
+  max-width: 1440px;
   margin: 0 auto;
-  padding: 28px var(--pad-x) 64px;
+  padding: 0 var(--pad-x) 64px;
 }
 
+/* ---------- Celular ---------- */
 .botaoIcone {
   display: inline-grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--raio-sm);
   background: none;
-  color: var(--texto-medio);
+  color: var(--menu-texto);
   cursor: pointer;
 }
 
 .botaoIcone:hover {
-  background: var(--hover-item);
+  background: var(--menu-hover);
+  color: var(--menu-texto-forte);
 }
 
 .topoMobile,
@@ -112,6 +247,10 @@
 }
 
 @media (max-width: 960px) {
+  .barraTopo {
+    display: none;
+  }
+
   .topoMobile {
     position: sticky;
     top: 0;
@@ -119,20 +258,21 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    height: 56px;
+    height: 52px;
     padding: 0 8px;
-    background: var(--lateral);
-    border-bottom: 1px solid var(--borda);
+    background: var(--menu-fundo);
+    border-bottom: 1px solid var(--menu-borda);
   }
 
   .logoMobile {
-    height: 26px;
+    height: 22px;
+    filter: brightness(0) invert(1) !important;
   }
 
   .lateral {
     transform: translateX(-100%);
     transition: transform 0.2s ease;
-    width: min(280px, 86vw);
+    width: min(272px, 86vw);
     z-index: 60;
   }
 
@@ -145,7 +285,7 @@
     display: block;
     position: fixed;
     inset: 0;
-    background: rgba(2, 6, 23, 0.55);
+    background: var(--veu);
     z-index: 55;
   }
 
@@ -156,10 +296,6 @@
 
   .principal {
     margin-left: 0;
-  }
-
-  .conteudo {
-    padding-top: 20px;
   }
 }
 

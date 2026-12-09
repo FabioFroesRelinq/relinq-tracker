@@ -56,20 +56,25 @@ export default async function handler(req, res) {
   const pool = getPool();
 
   if (req.method === "GET") {
-    const existentes = await colunasExistentes(pool);
-    const extras = ["cor", "meta_principal", "eventos_esperados"].filter(function (c) {
-      return existentes.has(c);
-    });
-    const [rows] = await pool.query(
-      "SELECT id, slug, nome, dominio, criado_em" +
-        extras
-          .map(function (c) {
-            return ", " + c;
-          })
-          .join("") +
-        " FROM sites ORDER BY nome"
-    );
-    return res.status(200).json(rows);
+    try {
+      const existentes = await colunasExistentes(pool);
+      const extras = ["cor", "meta_principal", "eventos_esperados"].filter(function (c) {
+        return existentes.has(c);
+      });
+      const [rows] = await pool.query(
+        "SELECT id, slug, nome, dominio, criado_em" +
+          extras
+            .map(function (c) {
+              return ", " + c;
+            })
+            .join("") +
+          " FROM sites ORDER BY nome"
+      );
+      return res.status(200).json(rows);
+    } catch (erro) {
+      console.error("Erro ao listar sites:", erro);
+      return res.status(500).json({ erro: "Erro interno ao listar sites" });
+    }
   }
 
   if (req.method === "POST") {

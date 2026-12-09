@@ -11,16 +11,32 @@ import estilos from "../styles/shell.module.css";
 const LOGO =
   "https://lightblue-monkey-580531.hostingersite.com/wp-content/uploads/2026/09/logo-removebg-preview.png";
 
-const ITENS = [
-  { href: "/", rotulo: "Painel por LP", icone: "painel" },
-  { href: "/visao-geral", rotulo: "Visão geral", icone: "comparar" },
-  { href: "/relatorios", rotulo: "Relatórios", icone: "relatorios" },
-  { href: "/clientes", rotulo: "Clientes", icone: "inbox" },
-  { href: "/onboarding", rotulo: "Onboarding", icone: "barras" },
-  { href: "/jornada", rotulo: "Jornada", icone: "jornada" },
-  { href: "/saude", rotulo: "Saúde do tracking", icone: "pulso" },
-  { href: "/sites", rotulo: "Cadastrar LP", icone: "mais" },
-  { href: "/tv", rotulo: "Modo TV", icone: "tv" },
+const GRUPOS = [
+  {
+    titulo: "Análise",
+    itens: [
+      { href: "/", rotulo: "Painel por LP", icone: "painel" },
+      { href: "/visao-geral", rotulo: "Visão geral", icone: "comparar" },
+      { href: "/relatorios", rotulo: "Relatórios", icone: "relatorios" },
+      { href: "/clarity", rotulo: "Clarity", icone: "olho" },
+    ],
+  },
+  {
+    titulo: "Clientes",
+    itens: [
+      { href: "/clientes", rotulo: "Clientes", icone: "usuarios" },
+      { href: "/onboarding", rotulo: "Onboarding", icone: "funil" },
+      { href: "/jornada", rotulo: "Jornada", icone: "jornada" },
+    ],
+  },
+  {
+    titulo: "Operação",
+    itens: [
+      { href: "/saude", rotulo: "Saúde do tracking", icone: "pulso" },
+      { href: "/sites", rotulo: "Cadastrar LP", icone: "mais" },
+      { href: "/tv", rotulo: "Modo TV", icone: "tv" },
+    ],
+  },
 ];
 
 // Estrutura comum das telas logadas: menu lateral fixo (gaveta no celular),
@@ -28,14 +44,14 @@ const ITENS = [
 export default function Shell({ titulo, subtitulo, acoes, children, filtro }) {
   const router = useRouter();
   const [gavetaAberta, setGavetaAberta] = useState(false);
-  const [tema, setTema] = useState("escuro");
+  const [tema, setTema] = useState("claro");
   const avisosCard = useAvisoCards();
   // Sufixo com o filtro (LP/período) da página atual, pra quem navegar
   // pelo menu lateral continuar vendo o mesmo recorte na página seguinte.
   const sufixoFiltro = montarQueryFiltro(filtro);
 
   useEffect(function () {
-    setTema(document.documentElement.getAttribute("data-tema") === "claro" ? "claro" : "escuro");
+    setTema(document.documentElement.getAttribute("data-tema") === "escuro" ? "escuro" : "claro");
   }, []);
 
   useEffect(
@@ -55,7 +71,7 @@ export default function Shell({ titulo, subtitulo, acoes, children, filtro }) {
     var novo = tema === "claro" ? "escuro" : "claro";
     document.documentElement.setAttribute("data-tema", novo);
     try {
-      localStorage.setItem("relinq_tema", novo);
+      localStorage.setItem("relinq_tema_v2", novo);
     } catch (e) {}
     setTema(novo);
   }
@@ -69,6 +85,13 @@ export default function Shell({ titulo, subtitulo, acoes, children, filtro }) {
   function ativo(href) {
     return href === "/" ? router.pathname === "/" : router.pathname.indexOf(href) === 0;
   }
+
+  var grupoAtual = null;
+  GRUPOS.forEach(function (g) {
+    g.itens.forEach(function (item) {
+      if (!grupoAtual && ativo(item.href)) grupoAtual = g.titulo;
+    });
+  });
 
   return (
     <div className={estilos.app}>
@@ -107,7 +130,7 @@ export default function Shell({ titulo, subtitulo, acoes, children, filtro }) {
 
       <aside className={estilos.lateral + (gavetaAberta ? " " + estilos.lateralAberta : "")} aria-label="Menu principal">
         <div className={estilos.marca}>
-          <img src={LOGO} alt="Relinq" className="logo-relinq" />
+          <img src={LOGO} alt="Relinq" className={"logo-relinq " + estilos.logo} />
           <span className={estilos.produto}>Tracker</span>
           <button
             type="button"
@@ -122,18 +145,25 @@ export default function Shell({ titulo, subtitulo, acoes, children, filtro }) {
         </div>
 
         <nav className={estilos.nav}>
-          {ITENS.map(function (item) {
-            var on = ativo(item.href);
+          {GRUPOS.map(function (grupo) {
             return (
-              <Link
-                key={item.href}
-                href={item.href + sufixoFiltro}
-                className={estilos.item + (on ? " " + estilos.itemAtivo : "")}
-                aria-current={on ? "page" : undefined}
-              >
-                <Icone nome={item.icone} />
-                {item.rotulo}
-              </Link>
+              <div key={grupo.titulo} className={estilos.grupo}>
+                <span className={estilos.grupoTitulo}>{grupo.titulo}</span>
+                {grupo.itens.map(function (item) {
+                  var on = ativo(item.href);
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href + sufixoFiltro}
+                      className={estilos.item + (on ? " " + estilos.itemAtivo : "")}
+                      aria-current={on ? "page" : undefined}
+                    >
+                      <Icone nome={item.icone} tamanho={16} />
+                      {item.rotulo}
+                    </Link>
+                  );
+                })}
+              </div>
             );
           })}
         </nav>
@@ -146,18 +176,41 @@ export default function Shell({ titulo, subtitulo, acoes, children, filtro }) {
             pedirPermissao={avisosCard.pedirPermissao}
             classeItem={estilos.item}
           />
-          <button type="button" className={estilos.item} onClick={alternarTema}>
-            <Icone nome={tema === "claro" ? "lua" : "sol"} />
-            {tema === "claro" ? "Tema escuro" : "Tema claro"}
-          </button>
           <button type="button" className={estilos.item} onClick={sair}>
-            <Icone nome="sair" />
+            <Icone nome="sair" tamanho={16} />
             Sair
           </button>
         </div>
       </aside>
 
       <main className={estilos.principal}>
+        <header className={estilos.barraTopo}>
+          <nav className={estilos.migalha} aria-label="Você está em">
+            <span>Tracker</span>
+            {grupoAtual && grupoAtual !== titulo && (
+              <>
+                <Icone nome="chevron" tamanho={14} className={estilos.migalhaSeta} />
+                <span>{grupoAtual}</span>
+              </>
+            )}
+            <Icone nome="chevron" tamanho={14} className={estilos.migalhaSeta} />
+            <span className={estilos.migalhaAtual}>{titulo}</span>
+          </nav>
+          <div className={estilos.barraTopoAcoes}>
+            <button
+              type="button"
+              className={estilos.botaoTopo}
+              onClick={alternarTema}
+              aria-label={tema === "claro" ? "Usar tema escuro" : "Usar tema claro"}
+              title={tema === "claro" ? "Tema escuro" : "Tema claro"}
+            >
+              <Icone nome={tema === "claro" ? "lua" : "sol"} tamanho={16} />
+            </button>
+            <span className={estilos.avatar} title="Time Relinq">
+              R
+            </span>
+          </div>
+        </header>
         <div className={estilos.conteudo}>
           <div className="pagina-topo">
             <div>

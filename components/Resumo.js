@@ -72,7 +72,7 @@ function maiorOrigem(stats) {
   var total = 0;
   (stats.porOrigem || []).forEach(function (l) {
     if (l.tipo_evento !== "visita") return;
-    var k = l.utm_source || "direto";
+    var k = l.origem || l.utm_source || "direto";
     soma[k] = (soma[k] || 0) + l.total;
     total += l.total;
   });
@@ -133,7 +133,7 @@ export function ResumoPainel({ stats, k, kAnt, nomeLP, todas, meta }) {
       return (
         <>
           {primeiro ? "A" : "a"} maior parte veio de{" "}
-          {origem.nome === "direto" ? <F>acesso direto</F> : <F>{origem.nome}</F>} ({fmtPct1(origem.pct)} das visitas)
+          {origem.nome === "direto" || origem.nome === "Direto / sem origem" ? <F>acesso direto</F> : <F>{origem.nome}</F>} ({fmtPct1(origem.pct)} das visitas)
         </>
       );
     });

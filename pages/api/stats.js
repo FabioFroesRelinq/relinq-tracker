@@ -1,5 +1,97 @@
 import { getPool } from "../../lib/db";
 import { infoFuso } from "../../lib/fuso";
+import { origemDoEvento, rotuloDaOrigem, nomeDoCanal } from "../../lib/origem";
+
+// --- Quebra por origem ---
+// Só a "visita" carrega origem, mas cliques e conversões também precisam ser
+// atribuídos a ela. Então cada evento do período herda a origem do VISITANTE:
+// a primeira entrada de fora que ele teve (nesta LP, ou em qualquer LP no modo
+// "todas"), até o fim do período. Visitas antigas sem a migration-10 contam
+// pelas UTMs; quem não tem nenhuma entrada identificada (ou evento sem
+// visitor_id) usa as UTMs do próprio evento, senão vira "Direto / sem origem".
+function sqlPorOrigem(condSite, comOrigem) {
+  const campos = comOrigem
+    ? "v.origem_canal, v.origem_fonte, v.utm_source, v.utm_medium, v.click_id_tipo"
+    : "NULL AS origem_canal, NULL AS origem_fonte, v.utm_source, v.utm_medium, NULL AS click_id_tipo";
+  const entradaValida = comOrigem
+    ? "(origem_canal <> 'interno' OR (origem_canal IS NULL AND utm_source IS NOT NULL))"
+    : "utm_source IS NOT NULL";
+  // Desempenho: os eventos do período são somados por visitante ANTES do join,
+  // e a "primeira entrada" (o) é materializada uma vez só (NO_MERGE), indo da
+  // lista de primeiras entradas pra linha delas pela chave primária. Sem isso
+  // o MySQL faz uma busca por índice por visitante e fica ~4x mais lento.
+  return `SELECT /*+ NO_MERGE(o) */
+            o.origem_canal, o.origem_fonte, o.utm_source, o.utm_medium, o.click_id_tipo,
+            o.visitor_id IS NOT NULL AS atribuido,
+            a.ev_utm_source, a.ev_utm_medium, a.tipo_evento, SUM(a.total) AS total
+     FROM (
+       SELECT visitor_id, utm_source AS ev_utm_source, utm_medium AS ev_utm_medium, tipo_evento, COUNT(*) AS total
+       FROM events
+       WHERE ${condSite}criado_em BETWEEN ? AND ?
+       GROUP BY visitor_id, utm_source, utm_medium, tipo_evento
+     ) a
+     LEFT JOIN (
+       SELECT v.visitor_id, ${campos}
+       FROM (
+         SELECT visitor_id, MIN(id) AS id
+         FROM events
+         WHERE ${condSite}tipo_evento = 'visita' AND visitor_id IS NOT NULL AND criado_em <= ?
+           AND ${entradaValida}
+         GROUP BY visitor_id
+       ) p
+       STRAIGHT_JOIN events v ON v.id = p.id
+     ) o ON o.visitor_id = a.visitor_id
+     GROUP BY o.origem_canal, o.origem_fonte, o.utm_source, o.utm_medium, o.click_id_tipo,
+              atribuido, a.ev_utm_source, a.ev_utm_medium, a.tipo_evento`;
+}
+
+async function consultarPorOrigem(pool, condSite, paramsSite, filtroData) {
+  const fimPeriodo = filtroData[filtroData.length - 1];
+  const params = [...filtroData, ...paramsSite, fimPeriodo];
+
+  let linhas;
+  try {
+    [linhas] = await pool.query(sqlPorOrigem(condSite, true), params);
+  } catch (erro) {
+    // Sem a migration-10: mesma atribuição, só pelas UTMs.
+    if (!(erro && erro.code === "ER_BAD_FIELD_ERROR")) throw erro;
+    [linhas] = await pool.query(sqlPorOrigem(condSite, false), params);
+  }
+
+  // Classifica e soma por origem ("Instagram · Rede social") e tipo de evento.
+  const somas = new Map();
+  const visitasPorOrigem = new Map();
+  linhas.forEach(function (l) {
+    let origem = null;
+    if (l.atribuido) {
+      origem = origemDoEvento({
+        tipo_evento: "visita",
+        origem_canal: l.origem_canal,
+        origem_fonte: l.origem_fonte,
+        utm_source: l.utm_source,
+        utm_medium: l.utm_medium,
+        click_id_tipo: l.click_id_tipo,
+      });
+    } else if (l.ev_utm_source) {
+      origem = origemDoEvento({ tipo_evento: "visita", utm_source: l.ev_utm_source, utm_medium: l.ev_utm_medium });
+    }
+    if (!origem) origem = { canal: "direto", fonte: null };
+
+    const rotulo = rotuloDaOrigem(origem);
+    const chave = rotulo + "\u0000" + l.tipo_evento;
+    const total = Number(l.total) || 0;
+    if (!somas.has(chave)) {
+      somas.set(chave, { origem: rotulo, canal: nomeDoCanal(origem.canal), fonte: origem.fonte, tipo_evento: l.tipo_evento, total: 0 });
+    }
+    somas.get(chave).total += total;
+    if (l.tipo_evento === "visita") visitasPorOrigem.set(rotulo, (visitasPorOrigem.get(rotulo) || 0) + total);
+  });
+
+  // Quem trouxe mais visitas primeiro (o painel mostra na ordem que chega).
+  return Array.from(somas.values()).sort(function (a, b) {
+    return (visitasPorOrigem.get(b.origem) || 0) - (visitasPorOrigem.get(a.origem) || 0) || (a.origem < b.origem ? -1 : 1);
+  });
+}
 
 export default async function handler(req, res) {
   if (req.method !== "GET") {
@@ -81,14 +173,8 @@ export default async function handler(req, res) {
       filtroData
     );
 
-    // Quebra por origem (utm_source)
-    const [porOrigem] = await pool.query(
-      `SELECT COALESCE(utm_source, 'direto') AS utm_source, tipo_evento, COUNT(*) AS total
-       FROM events
-       WHERE ${condSite}criado_em BETWEEN ? AND ?
-       GROUP BY utm_source, tipo_evento`,
-      filtroData
-    );
+    // Quebra por origem (canal e fonte — ver lib/origem.js)
+    const porOrigem = await consultarPorOrigem(pool, condSite, paramsSite, filtroData);
 
     // Quebra por campanha
     const [porCampanha] = await pool.query(

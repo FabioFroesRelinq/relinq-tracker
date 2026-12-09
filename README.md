@@ -32,6 +32,8 @@ uma nova publicação.
    mysql -u root -p relinq_tracker_db < db/migration-7.sql   # aba Clientes: dados do formulário de cadastro (opcional)
    mysql -u root -p relinq_tracker_db < db/migration-8.sql   # aba Onboarding: respostas estruturadas de fluxos internos (opcional)
    mysql -u root -p relinq_tracker_db < db/migration-9.sql   # torna visitor_id único em "clientes" (opcional, mas recomendado com /api/lead-checkout em várias etapas)
+   mysql -u root -p relinq_tracker_db < db/migration-10.sql  # origem do visitante (opcional)
+   mysql -u root -p relinq_tracker_db < db/migration-11.sql  # aba Clarity: coletas da API do Microsoft Clarity (opcional)
    ```
    Na Hostinger (via phpMyAdmin), é o mesmo conteúdo, só sem os comandos
    `CREATE DATABASE`/`USE` — cole direto com o banco certo já selecionado.
@@ -478,6 +480,48 @@ Android**, **Celular (web)** e **Computador** como categorias separadas.
 
 ---
 
+## Microsoft Clarity (gravação de sessões e mapas de calor)
+
+O `tracker.js` carrega o [Microsoft Clarity](https://clarity.microsoft.com)
+sozinho (projeto `zqir98b6vc`), então **toda LP que tem o tracker já é
+gravada**, sem colar outro script. Em cada sessão o tracker põe:
+
+- as tags `relinq_site` (slug da LP) e `relinq_visitor` (o mesmo ID da
+  Jornada) — no Clarity, filtre por **Tags personalizadas** pra achar as
+  gravações de uma LP ou de uma pessoa;
+- os eventos do tracker (cliques, WhatsApp aberto, conversão, quiz...) como
+  eventos personalizados do Clarity, menos os contínuos (rolagem, tempo,
+  progresso de vídeo), que o Clarity já mede;
+- prioridade de gravação nas sessões com clique ou conversão (só faz
+  diferença acima de 100 mil sessões/dia, quando o Clarity amostra).
+
+Pra **desligar numa LP**: `data-clarity="off"` no `<script>` do tracker. Se
+a página já tiver o próprio Clarity, o tracker não carrega outro; só
+acrescenta as tags.
+
+O Clarity mascara campos de formulário por padrão, mas grava a navegação:
+vale citar o Clarity na política de privacidade das LPs.
+
+### Aba `/clarity` no painel
+
+Mostra os números agregados que o Clarity calcula: sessões, usuários,
+rolagem, tempo ativo, sinais de frustração (rage click, clique morto, volta
+rápida, erro de JavaScript...), páginas, canais, dispositivos, navegadores e
+países. Pra funcionar:
+
+1. Rode `db/migration-11.sql` no banco.
+2. No Clarity: **Settings → Data Export → Generate new API token**.
+3. Na Vercel, crie `CLARITY_API_TOKEN` (o token) e `CRON_SECRET` (valor
+   aleatório, `openssl rand -hex 32`) e faça um novo deploy.
+
+A API do Clarity só devolve as últimas 24–72h e aceita **10 chamadas por dia**.
+Por isso o painel nunca consulta o Clarity direto: cada coleta faz 3 chamadas
+(geral, por URL e por canal) e guarda as respostas em `clarity_coletas`.
+Uma coleta automática roda todo dia à meia-noite de Brasília (cron em
+`vercel.json`, só em produção) e vira uma linha do histórico diário; o botão
+**Coletar agora** permite mais duas no mesmo dia. A resposta bruta da
+última coleta fica visível no fim da página.
+
 ## Usando o painel
 
 - **Seletor de LP** (topo): escolhe uma LP específica, ou **"📊 Todas as
@@ -700,7 +744,13 @@ relinq-tracker/
   pages/onboarding.js                                            -> tela "Onboarding": funil, tempo e respostas de fluxos internos (ex: app.relinqbeauty.com.br)
   pages/api/onboarding.js                                         -> estatísticas do onboarding (funil, conclusão, respostas, abandonos) (protegida)
   db/migration-8.sql                                               -> tabela "onboarding_respostas"
-  public/tracker.js                             -> snippet único a ser instalado em qualquer LP
+  public/tracker.js                             -> snippet único a ser instalado em qualquer LP (também carrega o Clarity)
+  pages/clarity.js                                -> tela "Clarity": números agregados do Microsoft Clarity
+  pages/api/clarity.js                             -> lê as coletas guardadas e faz coleta manual (protegida)
+  pages/api/clarity-coletar.js                      -> coleta diária do cron da Vercel (pública, autenticada por CRON_SECRET)
+  lib/clarity.js                                     -> chamada à API de exportação do Clarity e leitura da resposta
+  db/migration-11.sql                                 -> tabela "clarity_coletas"
+  vercel.json                                          -> agenda a coleta diária do Clarity
 ```
 
 ---

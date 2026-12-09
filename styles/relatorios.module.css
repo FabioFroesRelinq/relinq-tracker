@@ -14,26 +14,29 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 14px;
+  height: 30px;
+  padding: 0 12px;
   border-radius: 999px;
   border: 1px solid var(--borda-forte);
   background: var(--superficie-2);
   color: var(--texto-medio);
-  font-size: 0.9rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
   font-family: inherit;
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
 
 .chip:hover {
-  border-color: var(--primaria);
+  border-color: color-mix(in srgb, var(--borda-forte) 60%, var(--texto-mudo));
   color: var(--texto-forte);
 }
 
-.chipAtivo {
-  background: var(--primaria);
-  border-color: var(--primaria);
-  color: #fff;
+.chipAtivo,
+.chipAtivo:hover {
+  background: var(--primaria-suave);
+  border-color: color-mix(in srgb, var(--primaria) 55%, transparent);
+  color: var(--texto-forte);
 }
 
 .chip:focus-visible,
@@ -48,7 +51,7 @@
   align-items: center;
   gap: 8px;
   color: var(--texto-medio);
-  font-size: 0.92rem;
+  font-size: 0.8125rem;
   cursor: pointer;
 }
 
@@ -75,7 +78,7 @@
 
 .nota {
   margin: 14px 0 0;
-  font-size: 0.82rem;
+  font-size: 0.75rem;
   color: var(--texto-mudo);
 }
 
@@ -95,19 +98,19 @@
 
 .barraRotulo {
   color: var(--texto-medio);
-  font-size: 0.92rem;
+  font-size: 0.8125rem;
 }
 
 .trilha {
   position: relative;
-  height: 16px;
+  height: 10px;
   background: var(--superficie-3);
-  border-radius: 6px;
+  border-radius: 3px;
 }
 
 .preenchimento {
   height: 100%;
-  border-radius: 6px;
+  border-radius: 3px;
   transition: width 0.3s ease;
 }
 
@@ -126,15 +129,15 @@
   justify-content: flex-end;
   gap: 8px;
   flex-wrap: wrap;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--texto-forte);
-  font-size: 0.92rem;
+  font-size: 0.8125rem;
 }
 
 .sub {
   color: var(--texto-mudo);
   font-weight: 400;
-  font-size: 0.82rem;
+  font-size: 0.75rem;
 }
 
 @media (max-width: 700px) {
@@ -167,7 +170,7 @@
 }
 
 .linhaTotal td {
-  font-weight: 700;
+  font-weight: 600;
   border-top: 1px solid var(--borda-forte);
   background: var(--hover-linha);
 }

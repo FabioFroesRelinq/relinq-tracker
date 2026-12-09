@@ -48,7 +48,7 @@ export default function MenuAvisos({ prefs, atualizarPrefs, permissao, pedirPerm
           setAberto(!aberto);
         }}
       >
-        <Icone nome="sino" />
+        <Icone nome="sino" tamanho={16} />
         {prefs.card ? "Avisos de card" : "Avisos desligados"}
       </button>
 

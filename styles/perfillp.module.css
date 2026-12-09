@@ -7,11 +7,13 @@
 .select {
   width: 100%;
   font-family: inherit;
-  font-size: 0.92rem;
-  padding: 9px 12px;
-  border-radius: 10px;
+  font-size: 0.8125rem;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: var(--raio-sm);
   border: 1px solid var(--borda-forte);
-  background: var(--superficie-3);
+  background: var(--superficie);
+  box-shadow: var(--sombra-controle);
   color: var(--texto);
 }
 
@@ -23,7 +25,7 @@
 
 .ajuda {
   margin: 0;
-  font-size: 0.8rem;
+  font-size: 0.75rem;
   line-height: 1.45;
   color: var(--texto-mudo);
 }
@@ -33,7 +35,7 @@
   align-items: center;
   gap: 8px;
   margin: 10px 0 0 !important;
-  font-size: 0.88rem !important;
+  font-size: 0.8125rem !important;
   color: var(--texto-medio) !important;
   cursor: pointer;
 }
@@ -50,7 +52,7 @@
   grid-template-columns: 1fr 1fr;
   gap: 4px 12px;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: var(--raio-sm);
   background: var(--superficie-3);
 }
 
@@ -60,7 +62,7 @@
   gap: 8px;
   margin: 0 !important;
   padding: 4px 0;
-  font-size: 0.85rem !important;
+  font-size: 0.8125rem !important;
   font-weight: 500 !important;
   color: var(--texto-medio) !important;
   cursor: pointer;
