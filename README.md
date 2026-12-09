@@ -532,10 +532,10 @@ Os mesmos números aparecem em mais dois lugares:
   **Todos os visitantes** lista todo mundo do período (24h, 7, 30 ou 90
   dias) pelo ID anônimo, com LP, origem, visitas, cliques e resultado, com
   filtro por LP e por pedaço do ID. O botão "Ver gravações no Clarity" (na
-  linha de cada visitante e no topo da jornada) copia o ID da pessoa e abre
-  as gravações; no Clarity, é só colar em Filtros → Tags personalizadas →
-  `relinq_visitor`. Quando a última visita é anterior à instalação do
-  Clarity (ou de mais de 30 dias), o botão dá lugar a um aviso.
+  linha de cada visitante e no topo da jornada) abre no Clarity a lista de
+  gravações já filtrada pela tag `relinq_visitor` daquela pessoa (no Painel
+  por LP, pela tag `relinq_site` da LP), nos últimos 30 dias. Quando a última
+  visita é anterior à instalação do Clarity (ou de mais de 30 dias), o botão dá lugar a um aviso.
 
 ## Usando o painel
 
