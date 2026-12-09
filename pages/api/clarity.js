@@ -14,6 +14,8 @@ import {
 // Aba /clarity do painel.
 //   GET  -> números da última coleta guardada no banco + histórico diário
 //           (?bruto=1 devolve também o JSON exatamente como o Clarity mandou)
+//   GET ?resumo=<slug da LP ou "todas"> -> só o resumo de uma LP, pra
+//           seção "Comportamento na página" do Painel por LP
 //   POST -> faz uma coleta agora (gasta 3 das 10 chamadas diárias da API)
 // A coleta diária automática fica em /api/clarity-coletar (cron da Vercel).
 
@@ -101,7 +103,8 @@ function porSessoes(a, b) {
   return (b.sessoes || 0) - (a.sessoes || 0);
 }
 
-async function lerPainel(pool, incluirBruto) {
+// Última resposta que deu certo de cada dimensão ("geral", "URL", "Channel").
+async function lerUltimasRespostas(pool) {
   var [ultimas] = await pool.query(
     `SELECT c.dimensao, c.origem, c.dias, DATE_FORMAT(c.coletado_em, '%Y-%m-%dT%H:%i:%sZ') AS em, c.resposta
        FROM clarity_coletas c
@@ -117,6 +120,77 @@ async function lerPainel(pool, incluirBruto) {
       respostas[l.dimensao] = { em: l.em, origem: l.origem, dias: l.dias, json: JSON.parse(l.resposta) };
     } catch (e) {}
   });
+  return respostas;
+}
+
+// Junta várias páginas numa linha só (as páginas de uma LP): soma as
+// sessões e faz a média das outras métricas ponderada pelas sessões.
+function combinarPaginas(linhas) {
+  var sessoes = null;
+  var somas = {};
+  function somar(nome, valor, peso) {
+    if (valor == null) return;
+    var s = somas[nome] || (somas[nome] = { v: 0, p: 0 });
+    s.v += valor * peso;
+    s.p += peso;
+  }
+  function media(nome) {
+    var s = somas[nome];
+    return s && s.p > 0 ? s.v / s.p : null;
+  }
+  linhas.forEach(function (l) {
+    var peso = l.sessoes || 1;
+    if (l.sessoes != null) sessoes = (sessoes || 0) + l.sessoes;
+    somar("scroll", l.scroll, peso);
+    somar("tempoAtivo", l.tempoAtivo, peso);
+    somar("tempoTotal", l.tempoTotal, peso);
+    Object.keys(l.frustracoes).forEach(function (f) {
+      somar("f:" + f, l.frustracoes[f].pct, peso);
+    });
+  });
+  var frustracoes = {};
+  Object.keys(somas).forEach(function (nome) {
+    if (nome.indexOf("f:") === 0) frustracoes[nome.slice(2)] = { pct: media(nome), ocorrencias: null };
+  });
+  return {
+    sessoes: sessoes,
+    scroll: media("scroll"),
+    tempoAtivo: media("tempoAtivo"),
+    tempoTotal: media("tempoTotal"),
+    frustracoes: frustracoes,
+  };
+}
+
+// Resumo de uma LP (ou de todas) pra seção do Painel por LP. Com uma LP,
+// soma as páginas dela (reconhecidas pelo campo Domínio do cadastro).
+async function lerResumo(pool, site) {
+  var respostas = await lerUltimasRespostas(pool);
+  var base = { configurado: clarityConfigurado(), tabelaOk: true, site: site, em: null, resumo: null, paginas: 0 };
+
+  if (site === "todas") {
+    if (!respostas.geral) return base;
+    var t = resumoGeral(respostas.geral.json).total;
+    return Object.assign(base, { em: respostas.geral.em, resumo: t });
+  }
+
+  if (!respostas.URL) return base;
+  var [sites] = await pool.query("SELECT id, slug, nome, dominio FROM sites");
+  var cadastrada = sites.find(function (s) {
+    return s.slug === site;
+  });
+  var daLP = agruparPorPagina(linhasPorDimensao(respostas.URL.json, "URL"), sites).filter(function (l) {
+    return l.slug === site;
+  });
+  return Object.assign(base, {
+    em: respostas.URL.em,
+    semDominio: !!cadastrada && !cadastrada.dominio,
+    paginas: daLP.length,
+    resumo: daLP.length ? combinarPaginas(daLP) : null,
+  });
+}
+
+async function lerPainel(pool, incluirBruto) {
+  var respostas = await lerUltimasRespostas(pool);
 
   // Tentativas recentes que falharam (depois da última que deu certo).
   var [tentativas] = await pool.query(
@@ -208,6 +282,10 @@ export default async function handler(req, res) {
   var pool = getPool();
 
   try {
+    if (req.method === "GET" && req.query.resumo) {
+      return res.status(200).json(await lerResumo(pool, String(req.query.resumo)));
+    }
+
     if (req.method === "GET") {
       return res.status(200).json(await lerPainel(pool, req.query.bruto === "1"));
     }

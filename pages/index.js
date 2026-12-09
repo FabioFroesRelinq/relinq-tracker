@@ -18,6 +18,7 @@ import { lerSiteInicial, salvarSite, lerPeriodoInicial, salvarPeriodo } from "..
 import { buscarJson } from "../lib/buscarJson";
 import Ajuda from "../components/Ajuda";
 import AJUDA from "../lib/ajuda";
+import ComportamentoClarity from "../components/ComportamentoClarity";
 
 function ehClique(tipoEvento) {
   return tipoEvento.indexOf("clique_") === 0;
@@ -722,6 +723,8 @@ export default function Dashboard() {
               >
                 <Funil funil={stats.funil} meta={metaKey} />
               </Secao>
+
+              <ComportamentoClarity site={siteSelecionado} aberta={!secoesFechadas.clarity} aoAlternar={alternarSecao} />
 
               <Secao id="painel-visual" titulo="Painel de gráficos" aberta={!secoesFechadas["painel-visual"]} aoAlternar={alternarSecao}>
                 <div className="graficos-topo">

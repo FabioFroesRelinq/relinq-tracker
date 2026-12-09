@@ -7,42 +7,8 @@ import Esqueleto from "../components/Esqueleto";
 import EstadoVazio from "../components/EstadoVazio";
 import { PontoLP } from "../components/coresLP";
 import { buscarJson } from "../lib/buscarJson";
+import { FRUSTRACOES, fmtDec, fmtN, fmtPct, fmtTempo, haQuanto, urlClarity } from "../lib/clarityPainel";
 import estilos from "../styles/clarity.module.css";
-
-var nf = new Intl.NumberFormat("pt-BR");
-var nf1 = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
-
-function fmtN(n) {
-  return n == null ? "—" : nf.format(n);
-}
-
-function fmtDec(n) {
-  return n == null ? "—" : nf1.format(n);
-}
-
-function fmtPct(n) {
-  return n == null ? "—" : nf1.format(n) + "%";
-}
-
-// 75 -> "1 min 15 s"
-function fmtTempo(seg) {
-  if (seg == null) return "—";
-  var s = Math.round(seg);
-  if (s < 60) return s + " s";
-  var m = Math.floor(s / 60);
-  var r = s % 60;
-  return m + " min" + (r ? " " + String(r).padStart(2, "0") + " s" : "");
-}
-
-function haQuanto(iso) {
-  if (!iso) return "";
-  var min = Math.floor((Date.now() - Date.parse(iso)) / 60000);
-  if (min < 1) return "agora há pouco";
-  if (min < 60) return "há " + min + " min";
-  if (min < 1440) return "há " + Math.floor(min / 60) + " h";
-  var d = Math.floor(min / 1440);
-  return "há " + d + (d === 1 ? " dia" : " dias");
-}
 
 function horaLocal(iso) {
   return new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -58,39 +24,6 @@ function diaDoHistorico(iso) {
     month: "2-digit",
   });
 }
-
-var FRUSTRACOES = [
-  {
-    chave: "rage",
-    rotulo: "Rage clicks",
-    ajuda: "Sessões em que a pessoa clicou várias vezes seguidas no mesmo lugar, sinal de irritação (botão que não responde, página lenta).",
-  },
-  {
-    chave: "dead",
-    rotulo: "Cliques mortos",
-    ajuda: "Sessões com clique em algo que não fez nada: texto, imagem ou ícone que parece clicável e não é.",
-  },
-  {
-    chave: "quickback",
-    rotulo: "Voltas rápidas",
-    ajuda: "Sessões em que a pessoa entrou numa página e voltou logo em seguida: o que ela encontrou não era o que esperava.",
-  },
-  {
-    chave: "scrollExcessivo",
-    rotulo: "Rolagem excessiva",
-    ajuda: "Sessões em que a pessoa rolou pra cima e pra baixo mais que o normal, procurando algo que não achou.",
-  },
-  {
-    chave: "erroScript",
-    rotulo: "Erros de JavaScript",
-    ajuda: "Sessões com erro de JavaScript na página. Pode quebrar botões, formulários ou o próprio tracking.",
-  },
-  {
-    chave: "cliqueErro",
-    rotulo: "Cliques com erro",
-    ajuda: "Sessões em que um clique disparou um erro de JavaScript: o botão provavelmente não funcionou.",
-  },
-];
 
 var COLUNAS_PAGINA = ["rage", "dead", "quickback", "erroScript"];
 
@@ -451,8 +384,7 @@ export default function Clarity() {
       });
   }
 
-  var projeto = dados ? dados.projeto : "zqir98b6vc";
-  var linkClarity = "https://clarity.microsoft.com/projects/view/" + projeto + "/dashboard";
+  var linkClarity = urlClarity("dashboard", dados && dados.projeto);
   var cota = dados && dados.cota;
   var podeColetar = dados && dados.configurado && dados.tabelaOk && cota && cota.podeColetar;
   var motivoBloqueio = !dados
