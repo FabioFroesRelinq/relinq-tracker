@@ -216,38 +216,110 @@ async function listarPessoas(pool, desl, { q, limite, offset }) {
 
     // De onde cada um veio: a primeira entrada de fora (primeiro toque) e a
     // última antes do cadastro (último toque), só pra quem está nesta página.
-    try {
-      const marcadores = itens.map(function () { return "?"; }).join(",");
-      const sqlVisitas = function (extra) {
-        return `SELECT e.visitor_id, e.tipo_evento, e.utm_source, e.utm_medium, e.utm_campaign${extra}
-         FROM events e
-         WHERE e.tipo_evento = 'visita' AND e.visitor_id IN (${marcadores})
-         ORDER BY e.criado_em ASC, e.id ASC`;
-      };
-      const visitas = await consultarComOrigem(
-        pool,
-        sqlVisitas(SELECT_ORIGEM),
-        sqlVisitas(""),
-        itens.map(function (i) { return i.visitor_id; })
-      );
-      const primeira = {};
-      const ultima = {};
-      visitas.forEach(function (v) {
-        const origem = origemDoEvento(v);
-        if (!ehEntradaExterna(origem)) return;
-        if (!primeira[v.visitor_id]) primeira[v.visitor_id] = origem;
-        ultima[v.visitor_id] = origem;
-      });
-      itens.forEach(function (i) {
-        i.origem = primeira[i.visitor_id] || null;
-        i.origem_ultima = ultima[i.visitor_id] || null;
-      });
-    } catch (erro) {
-      console.error("Erro ao buscar origem da lista:", erro);
-    }
+    await anexarOrigens(pool, itens);
   }
 
   return { total: completas.length, itens };
+}
+
+// De onde cada visitante da lista veio: a primeira entrada de fora (primeiro
+// toque) e a mais recente (último toque). Só pros itens da página atual.
+async function anexarOrigens(pool, itens) {
+  if (itens.length === 0) return;
+  try {
+    const marcadores = itens.map(function () { return "?"; }).join(",");
+    const sqlVisitas = function (extra) {
+      return `SELECT e.visitor_id, e.tipo_evento, e.utm_source, e.utm_medium, e.utm_campaign${extra}
+       FROM events e
+       WHERE e.tipo_evento = 'visita' AND e.visitor_id IN (${marcadores})
+       ORDER BY e.criado_em ASC, e.id ASC`;
+    };
+    const visitas = await consultarComOrigem(
+      pool,
+      sqlVisitas(SELECT_ORIGEM),
+      sqlVisitas(""),
+      itens.map(function (i) { return i.visitor_id; })
+    );
+    const primeira = {};
+    const ultima = {};
+    visitas.forEach(function (v) {
+      const origem = origemDoEvento(v);
+      if (!ehEntradaExterna(origem)) return;
+      if (!primeira[v.visitor_id]) primeira[v.visitor_id] = origem;
+      ultima[v.visitor_id] = origem;
+    });
+    itens.forEach(function (i) {
+      i.origem = primeira[i.visitor_id] || null;
+      i.origem_ultima = ultima[i.visitor_id] || null;
+    });
+  } catch (erro) {
+    console.error("Erro ao buscar origem da lista:", erro);
+  }
+}
+
+// Todos os visitantes (com ou sem cadastro), identificados só pelo ID, com
+// atividade no período. Serve pra achar alguém e abrir a jornada ou a
+// gravação no Clarity. Sempre limitado a um período (até 90 dias) porque
+// agrupa a tabela de eventos inteira daquele intervalo.
+const DIAS_PERMITIDOS = [1, 7, 30, 90];
+
+async function listarVisitantes(pool, desl, { dias, site, q, limite, offset }) {
+  const filtros = ["e.criado_em >= NOW() - INTERVAL ? DAY", "e.visitor_id IS NOT NULL", "e.visitor_id <> ''"];
+  const params = [dias];
+  if (site) {
+    filtros.push("s.slug = ?");
+    params.push(site);
+  }
+  const termo = String(q || "").trim();
+  if (termo) {
+    filtros.push("e.visitor_id LIKE ?");
+    params.push("%" + escaparLike(termo) + "%");
+  }
+  const where = filtros.join(" AND ");
+
+  const [[contagem]] = await pool.query(
+    `SELECT COUNT(DISTINCT e.visitor_id) AS total
+     FROM events e
+     JOIN sites s ON s.id = e.site_id
+     WHERE ${where}`,
+    params
+  );
+
+  const [linhas] = await pool.query(
+    `SELECT e.visitor_id,
+            DATE_FORMAT(DATE_ADD(MIN(e.criado_em), INTERVAL ${desl} MINUTE), '%Y-%m-%d %H:%i:%s') AS primeira_atividade,
+            DATE_FORMAT(DATE_ADD(MAX(e.criado_em), INTERVAL ${desl} MINUTE), '%Y-%m-%d %H:%i:%s') AS atualizado_em,
+            SUM(e.tipo_evento = 'visita') AS visitas,
+            SUM(e.tipo_evento LIKE 'clique\\_%') AS cliques,
+            SUM(e.tipo_evento = 'whatsapp_aberto') AS whatsapp,
+            SUM(e.tipo_evento = 'conversao') AS conversoes,
+            MAX(e.dispositivo) AS dispositivo,
+            GROUP_CONCAT(DISTINCT s.nome ORDER BY s.nome SEPARATOR ', ') AS lps
+     FROM events e
+     JOIN sites s ON s.id = e.site_id
+     WHERE ${where}
+     GROUP BY e.visitor_id
+     ORDER BY MAX(e.criado_em) DESC
+     LIMIT ? OFFSET ?`,
+    params.concat([limite, offset])
+  );
+
+  const itens = linhas.map(function (l) {
+    return {
+      visitor_id: l.visitor_id,
+      primeira_atividade: l.primeira_atividade,
+      atualizado_em: l.atualizado_em,
+      visitas: Number(l.visitas) || 0,
+      cliques: Number(l.cliques) || 0,
+      whatsapp: Number(l.whatsapp) || 0,
+      conversoes: Number(l.conversoes) || 0,
+      dispositivo: l.dispositivo || null,
+      lps: l.lps || null,
+    };
+  });
+
+  await anexarOrigens(pool, itens);
+  return { total: Number(contagem.total) || 0, itens };
 }
 
 export default async function handler(req, res) {
@@ -260,6 +332,17 @@ export default async function handler(req, res) {
   try {
     const pool = getPool();
     const desl = Math.trunc((await infoFuso(pool)).deslocamentoMin);
+
+    // Todos os visitantes do período, por ID (aba "Todos os visitantes").
+    if (req.query.visitantes) {
+      const limite = Math.min(Math.max(parseInt(req.query.limite, 10) || 50, 1), LIMITE_MAXIMO_LISTA);
+      const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
+      const diasPedidos = parseInt(req.query.dias, 10);
+      const dias = DIAS_PERMITIDOS.indexOf(diasPedidos) !== -1 ? diasPedidos : 7;
+      const site = req.query.site && req.query.site !== "todas" ? String(req.query.site) : null;
+      const resultado = await listarVisitantes(pool, desl, { dias, site, q: req.query.q, limite, offset });
+      return res.status(200).json(resultado);
+    }
 
     // Lista de pessoas com nome e celular (a tela abre com ela, sem busca).
     if (lista) {

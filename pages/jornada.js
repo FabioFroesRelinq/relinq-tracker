@@ -4,6 +4,8 @@ import Shell from "../components/Shell";
 import { nomeDaTela } from "../lib/onboardingTelas";
 import { buscarJson } from "../lib/buscarJson";
 import { rotuloDaOrigem, nomeDoCanal } from "../lib/origem";
+import BotaoClarity from "../components/BotaoClarity";
+import { CLARITY_INSTALADO_EM, CLARITY_RETENCAO_DIAS } from "../lib/clarityPainel";
 
 var EVENTOS_DE_CONCLUSAO = ["quiz_finalizado", "conversao"];
 
@@ -177,6 +179,244 @@ function formatarData(texto) {
   return new Date(texto).toLocaleString("pt-BR");
 }
 
+// Se dá pra existir gravação do Clarity dessa pessoa, pela data do último
+// evento: o Clarity só entrou em CLARITY_INSTALADO_EM e guarda as gravações
+// por uns 30 dias. As datas da jornada vêm como "AAAA-MM-DD HH:MM:SS".
+function situacaoGravacao(eventos) {
+  if (!eventos || eventos.length === 0) return null;
+  return situacaoPorData(eventos[eventos.length - 1].criado_em);
+}
+
+function situacaoPorData(quando) {
+  if (!quando) return null;
+  var ultimo = String(quando).slice(0, 10);
+  if (ultimo < CLARITY_INSTALADO_EM) return "antes";
+  var limite = new Date(Date.now() - CLARITY_RETENCAO_DIAS * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  if (ultimo < limite) return "expirou";
+  return "ok";
+}
+
+function GravacaoClarity({ visitorId, eventos }) {
+  var situacao = situacaoGravacao(eventos);
+  if (!situacao) return null;
+  if (situacao === "ok") return <BotaoClarity tag="relinq_visitor" valor={visitorId} />;
+  return (
+    <span className="vazio" style={{ fontSize: "0.75rem" }}>
+      {situacao === "antes"
+        ? "Sem gravação no Clarity: a última visita foi antes de ele ser instalado (" + formatarData(CLARITY_INSTALADO_EM + " 00:00:00").slice(0, 10) + ")."
+        : "As gravações dessa pessoa no Clarity já expiraram (ficam cerca de " + CLARITY_RETENCAO_DIAS + " dias)."}
+    </span>
+  );
+}
+
+var NOMES_DISPOSITIVO = { mobile: "Celular", desktop: "Computador", tablet: "Tablet" };
+
+var PERIODOS_VISITANTES = [
+  { dias: 1, rotulo: "24 h" },
+  { dias: 7, rotulo: "7 dias" },
+  { dias: 30, rotulo: "30 dias" },
+  { dias: 90, rotulo: "90 dias" },
+];
+
+// Todos os visitantes do período, por ID — com ou sem cadastro. Serve
+// principalmente pra achar a gravação de alguém no Clarity.
+function ListaVisitantes({ aoAbrir }) {
+  const [dias, setDias] = useState(7);
+  const [site, setSite] = useState("");
+  const [filtro, setFiltro] = useState("");
+  const [sites, setSites] = useState([]);
+  const [lista, setLista] = useState(null);
+  const [carregando, setCarregando] = useState(false);
+  const [erro, setErro] = useState("");
+
+  useEffect(function () {
+    buscarJson("/api/sites")
+      .then(function (d) {
+        if (Array.isArray(d)) setSites(d);
+      })
+      .catch(function () {});
+  }, []);
+
+  function carregar(anteriores) {
+    var offset = anteriores ? anteriores.itens.length : 0;
+    setCarregando(true);
+    setErro("");
+    buscarJson(
+      "/api/jornada?visitantes=1&limite=50&offset=" +
+        offset +
+        "&dias=" +
+        dias +
+        "&site=" +
+        encodeURIComponent(site) +
+        "&q=" +
+        encodeURIComponent(filtro.trim())
+    )
+      .then(function (d) {
+        var novos = d.itens || [];
+        setLista({ total: d.total || 0, itens: anteriores ? anteriores.itens.concat(novos) : novos });
+        setCarregando(false);
+      })
+      .catch(function (e) {
+        setErro("Não foi possível carregar os visitantes (" + e.message + ").");
+        setCarregando(false);
+      });
+  }
+
+  // Recarrega do começo a cada mudança de filtro (com uma pequena espera no
+  // campo de texto, pra não buscar a cada tecla).
+  useEffect(
+    function () {
+      var espera = setTimeout(function () {
+        carregar(null);
+      }, filtro ? 300 : 0);
+      return function () {
+        clearTimeout(espera);
+      };
+    },
+    [dias, site, filtro]
+  );
+
+  return (
+    <div className="secao">
+      <div className="secao-cabecalho">
+        <h2>Visitantes{lista ? " (" + lista.total + ")" : ""}</h2>
+        <span className="secao-extra-grupo">
+          <input
+            type="text"
+            placeholder="Filtrar por ID..."
+            value={filtro}
+            onChange={function (e) {
+              setFiltro(e.target.value);
+            }}
+            style={{ minWidth: 180 }}
+          />
+          <select
+            className="select-secao"
+            value={site}
+            aria-label="Filtrar por LP"
+            onChange={function (e) {
+              setSite(e.target.value);
+            }}
+          >
+            <option value="">Todas as LPs</option>
+            {sites.map(function (s) {
+              return (
+                <option key={s.slug} value={s.slug}>
+                  {s.nome}
+                </option>
+              );
+            })}
+          </select>
+          <span className="atalhos">
+            {PERIODOS_VISITANTES.map(function (p) {
+              return (
+                <button
+                  key={p.dias}
+                  type="button"
+                  className="btn-atalho"
+                  aria-pressed={dias === p.dias}
+                  onClick={function () {
+                    setDias(p.dias);
+                  }}
+                >
+                  {p.rotulo}
+                </button>
+              );
+            })}
+          </span>
+        </span>
+      </div>
+      <p className="vazio" style={{ marginBottom: 16 }}>
+        Todo mundo que passou por alguma LP com o tracker no período, identificado pelo ID anônimo, com ou sem
+        cadastro. Os mais recentes primeiro. Gravação no Clarity só existe para atividade a partir de{" "}
+        {formatarData(CLARITY_INSTALADO_EM + " 00:00:00").slice(0, 10)}.
+      </p>
+      {!lista && carregando && <p className="vazio">Carregando...</p>}
+      {erro && (
+        <p className="login-erro" role="alert">
+          {erro}
+        </p>
+      )}
+      {lista && lista.itens.length === 0 && (
+        <p className="vazio">{filtro ? "Nenhum visitante com esse ID no período." : "Nenhum visitante no período."}</p>
+      )}
+      {lista && lista.itens.length > 0 && (
+        <>
+          <table>
+            <thead>
+              <tr>
+                <th>Visitante</th>
+                <th>LP</th>
+                <th>Origem</th>
+                <th className="num">Visitas</th>
+                <th className="num">Cliques</th>
+                <th>Resultado</th>
+                <th>Última atividade</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {lista.itens.map(function (v) {
+                var resultado = [];
+                if (v.conversoes > 0) resultado.push("Converteu");
+                if (v.whatsapp > 0) resultado.push("Abriu o WhatsApp");
+                return (
+                  <tr key={v.visitor_id}>
+                    <td>
+                      <code style={{ fontSize: "0.75rem" }}>{v.visitor_id}</code>
+                      {v.dispositivo && (
+                        <span className="funil-nome-original" style={{ display: "block" }}>
+                          {NOMES_DISPOSITIVO[v.dispositivo] || v.dispositivo}
+                        </span>
+                      )}
+                    </td>
+                    <td>{v.lps || "—"}</td>
+                    <td>
+                      <Origem origem={v.origem} />
+                    </td>
+                    <td className="num">{v.visitas}</td>
+                    <td className="num">{v.cliques}</td>
+                    <td>{resultado.length ? resultado.join(" · ") : "—"}</td>
+                    <td style={{ whiteSpace: "nowrap" }}>{formatarData(v.atualizado_em)}</td>
+                    <td>
+                      <span style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-start" }}>
+                        <button
+                          className="link-acao"
+                          onClick={function () {
+                            aoAbrir(v.visitor_id);
+                          }}
+                        >
+                          Ver jornada
+                        </button>
+                        {situacaoPorData(v.atualizado_em) === "ok" && (
+                          <BotaoClarity tag="relinq_visitor" valor={v.visitor_id} rotulo="Ver gravação" />
+                        )}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {lista.itens.length < lista.total && (
+            <p style={{ marginTop: 12 }}>
+              <button
+                className="btn"
+                disabled={carregando}
+                onClick={function () {
+                  carregar(lista);
+                }}
+              >
+                {carregando ? "Carregando..." : "Carregar mais (" + (lista.total - lista.itens.length) + " restantes)"}
+              </button>
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 // Origem em uma linha, com o referrer completo no "title" (passar o mouse).
 function Origem({ origem }) {
   if (!origem) return <span className="vazio">—</span>;
@@ -202,6 +442,10 @@ export default function Jornada() {
   const [desfecho, setDesfecho] = useState(null);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState("");
+
+  // Qual lista aparece antes de abrir uma jornada: só quem tem cadastro
+  // ("clientes") ou todo mundo, por ID ("visitantes").
+  const [modoLista, setModoLista] = useState("clientes");
 
   // Lista de quem já tem nome e celular: carrega sozinha, sem busca.
   const [pessoas, setPessoas] = useState(null);
@@ -317,10 +561,43 @@ export default function Jornada() {
   return (
     <Shell
       titulo="Jornada do visitante"
-      subtitulo="Veja o caminho completo de uma pessoa entre as LPs"
+      subtitulo="Veja o caminho completo de uma pessoa entre as LPs e abra a gravação dela no Clarity"
     >
 
       {!visitorAtual && (
+        <div className="atalhos" role="group" aria-label="Quem mostrar" style={{ marginBottom: 16 }}>
+          <button
+            type="button"
+            className="btn-atalho"
+            aria-pressed={modoLista === "clientes"}
+            onClick={function () {
+              setModoLista("clientes");
+            }}
+          >
+            Clientes (com cadastro)
+          </button>
+          <button
+            type="button"
+            className="btn-atalho"
+            aria-pressed={modoLista === "visitantes"}
+            onClick={function () {
+              setModoLista("visitantes");
+            }}
+          >
+            Todos os visitantes
+          </button>
+        </div>
+      )}
+
+      {/* Fica montada (só escondida) enquanto uma jornada está aberta, pra
+          voltar com os mesmos filtros e a mesma lista carregada. */}
+      {modoLista === "visitantes" && (
+        <div hidden={!!visitorAtual}>
+          <ListaVisitantes aoAbrir={abrirVisitante} />
+        </div>
+      )}
+
+      {!visitorAtual && modoLista === "clientes" && (
         <div className="secao">
           <div className="secao-cabecalho">
             <h2>Clientes{pessoas ? " (" + pessoas.total + ")" : ""}</h2>
@@ -495,9 +772,12 @@ export default function Jornada() {
         <div className="secao">
           <div className="secao-cabecalho">
             <h2>Linha do tempo</h2>
-            <button className="link-acao" onClick={voltarBusca}>
-              Nova busca
-            </button>
+            <span className="secao-extra-grupo" style={{ gap: 20, alignItems: "flex-start" }}>
+              <GravacaoClarity visitorId={visitorAtual} eventos={eventos} />
+              <button className="link-acao" onClick={voltarBusca}>
+                Nova busca
+              </button>
+            </span>
           </div>
 
           {carregando && <p className="vazio">Carregando...</p>}

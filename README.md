@@ -522,6 +522,21 @@ Uma coleta automática roda todo dia à meia-noite de Brasília (cron em
 **Coletar agora** permite mais duas no mesmo dia. A resposta bruta da
 última coleta fica visível no fim da página.
 
+Os mesmos números aparecem em mais dois lugares:
+
+- **Painel por LP**, na seção "Comportamento na página (Clarity)": rolagem,
+  tempo ativo e sinais de frustração da LP escolhida. As páginas de cada LP
+  são reconhecidas pelo campo **Domínio** do cadastro, e os números são
+  sempre da última coleta (24h), não do período filtrado no painel.
+- **Jornada**: além da lista de clientes (quem tem cadastro), a opção
+  **Todos os visitantes** lista todo mundo do período (24h, 7, 30 ou 90
+  dias) pelo ID anônimo, com LP, origem, visitas, cliques e resultado, com
+  filtro por LP e por pedaço do ID. O botão "Ver gravações no Clarity" (na
+  linha de cada visitante e no topo da jornada) copia o ID da pessoa e abre
+  as gravações; no Clarity, é só colar em Filtros → Tags personalizadas →
+  `relinq_visitor`. Quando a última visita é anterior à instalação do
+  Clarity (ou de mais de 30 dias), o botão dá lugar a um aviso.
+
 ## Usando o painel
 
 - **Seletor de LP** (topo): escolhe uma LP específica, ou **"📊 Todas as
