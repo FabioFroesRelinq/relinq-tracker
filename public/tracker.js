@@ -60,6 +60,9 @@
  *    tentativa automática de achar um rótulo (pergunta/resposta) e um
  *    valor numérico (progresso/percentual) dentro do objeto do evento.
  *    Não precisa configurar nada a mais pra isso funcionar.
+ *    Em site que tem GTM próprio mandando eventos pro painel pelo
+ *    server-side (ex: Relinq Sales), use data-datalayer="off" no <script>
+ *    pra não contar tudo em dobro — ver "Sites que usam GTM" no README.
  *
  * ONBOARDING/QUIZ DE VÁRIAS TELAS DENTRO DO PRÓPRIO APP (ex: o fluxo de
  * configuração em app.relinqbeauty.com.br, sem troca de página entre os
@@ -310,8 +313,26 @@
     }
   }
 
+  // --- Client ID do GA4 (só leitura do cookie _ga) ---
+  // Em sites que também usam GTM, os eventos que vêm de lá (lead, compra)
+  // chegam com o Client ID do GA4, não com o nosso visitor_id. Mandando os
+  // dois juntos, o /api/track sabe que são a mesma pessoa e grava o evento
+  // do GTM na jornada certa. Só lê o cookie: nada é escrito nele, e o GTM
+  // não percebe nada. Vai junto uma vez por página (de novo se o cookie
+  // mudar); o _ga costuma nascer depois da visita, então quem leva é o
+  // próximo evento (rolagem, clique, tempo na página).
+  var gaClientIdEnviado = null;
+  function lerGaClientId() {
+    try {
+      var m = document.cookie.match(/(?:^|;\s*)_ga=GA\d+\.\d+\.(\d+\.\d+)/);
+      return m ? m[1] : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
   function montarPayload(evento, extra) {
-    return Object.assign(
+    var payload = Object.assign(
       {
         site: site,
         evento: evento,
@@ -322,6 +343,12 @@
       pegarUtms(),
       extra || {}
     );
+    var gaClientId = lerGaClientId();
+    if (gaClientId && gaClientId !== gaClientIdEnviado) {
+      payload.ga_client_id = gaClientId;
+      gaClientIdEnviado = gaClientId;
+    }
+    return payload;
   }
 
   // --- Validação de abertura do WhatsApp ---
@@ -1281,7 +1308,15 @@
   // ferramenta que siga essa convenção, não só a InLead):
   //   rótulo: quiz_question, question, pergunta, answer, resposta, label, title
   //   valor:  percent, progress, value  (quando forem número)
+  //
+  // Em site que usa GTM (ex: Relinq Sales), desligue com data-datalayer="off"
+  // no <script>: lá o GTM já manda os eventos dele pro painel pelo
+  // server-side, e a ponte contaria tudo em dobro. Desligada, o tracker nem
+  // encosta no dataLayer — o GTM (e o que ele manda pra Meta) fica
+  // exatamente como estava.
   (function ponteDataLayer() {
+    var opcao = (scriptTag.getAttribute("data-datalayer") || "").toLowerCase();
+    if (opcao === "off" || opcao === "false" || opcao === "0") return;
     if (!window.dataLayer) window.dataLayer = [];
 
     function ignoravel(nomeEvento) {
@@ -1313,14 +1348,22 @@
     }
 
     // Processa o que já estava no dataLayer antes desse script carregar
-    window.dataLayer.forEach(processar);
+    window.dataLayer.forEach(function (item) {
+      try {
+        processar(item);
+      } catch (e) {}
+    });
 
     // Intercepta os próximos pushes, sem deixar de funcionar normalmente
     // pro resto do que já usa o dataLayer (GTM, GA4, etc. continuam OK)
     var pushOriginal = window.dataLayer.push;
     window.dataLayer.push = function () {
+      // Erro na cópia pro tracker nunca pode impedir o push original
+      // (é ele que alimenta o GTM, o GA4 e a Meta).
       for (var i = 0; i < arguments.length; i++) {
-        processar(arguments[i]);
+        try {
+          processar(arguments[i]);
+        } catch (e) {}
       }
       return pushOriginal.apply(window.dataLayer, arguments);
     };

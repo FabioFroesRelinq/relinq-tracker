@@ -34,6 +34,7 @@ uma nova publicação.
    mysql -u root -p relinq_tracker_db < db/migration-9.sql   # torna visitor_id único em "clientes" (opcional, mas recomendado com /api/lead-checkout em várias etapas)
    mysql -u root -p relinq_tracker_db < db/migration-10.sql  # origem do visitante (opcional)
    mysql -u root -p relinq_tracker_db < db/migration-11.sql  # aba Clarity: coletas da API do Microsoft Clarity (opcional)
+   mysql -u root -p relinq_tracker_db < db/migration-12.sql  # liga o visitante do tracker ao do GTM (opcional, só pra sites com GTM)
    ```
    Na Hostinger (via phpMyAdmin), é o mesmo conteúdo, só sem os comandos
    `CREATE DATABASE`/`USE` — cole direto com o banco certo já selecionado.
@@ -378,29 +379,86 @@ LP é o evento, e tem prioridade sobre o `data-site` fixo do `<script>`.
 
 ---
 
-## Integração com o GTM server-side (Relinq Sales)
+## Sites que usam GTM (Relinq Sales): GTM e tracker em paralelo
 
-Além do `tracker.js` do navegador, o `pages/api/track.js` também aceita
-eventos vindos do **container GTM server-side** da empresa (o
-"[SERVER] Relinq..."), através de uma tag "Solicitação HTTP" vinculada ao
-trigger **"Todos os Eventos - GA4"** já existente lá. Isso roda em
-paralelo ao envio pra Meta, sem interferir nele — a tag nova não tem
-nenhum "fire before/after" com a tag da Meta, então mesmo que o endpoint
-falhe, o envio pra Meta continua normal.
+Nos sites que já têm GTM, os dois rodam juntos, **cada um com a sua
+parte**, sem um atrapalhar o outro e sem nada contado duas vezes:
 
-**Por enquanto, só a Relinq Sales usa essa integração.**
+| Quem | O que manda pro painel |
+|---|---|
+| `tracker.js` | Navegação: visita, origem, localização, rolagem, tempo na página, cliques em CTA, vídeo, WhatsApp, Clarity |
+| GTM server-side | O que só ele vê: lead, compra (e o que mais estiver em `GTM_EVENTOS_PERMITIDOS`) |
+
+**O tracker não interfere no GTM nem na Meta.** O tracker não manda nada
+pra Meta. Com `data-datalayer="off"`, ele também não toca no `dataLayer`:
+o GTM recebe exatamente o que recebia antes, e o que vai pra Meta não muda.
+Ele só **lê** o cookie `_ga` (ver "Mesma pessoa" abaixo). Se a página já
+carrega o Clarity, o tracker não carrega outro.
+
+**O GTM não interfere no tracker.** A tag que manda pro painel é uma tag
+separada, sem "fire before/after" com a da Meta. Se o painel falhar, o
+envio pra Meta segue normal.
+
+### Instalação do tracker nesses sites
+
+```html
+<script src="https://SEU-DOMINIO/tracker.js" data-site="relinq-sales" data-datalayer="off"></script>
+```
+
+O `data-datalayer="off"` é obrigatório nesses sites. Sem ele, o tracker
+copia todo evento do `dataLayer` como `quiz_*` (a "ponte" usada em quiz
+builders como a InLead), e um `generate_lead` chegaria duas vezes: uma
+pelo navegador e outra pelo GTM.
+
+### Sem duplicar
+
+- **Evento que o tracker já mede é descartado** quando vem do GTM, mesmo
+  que esteja na allowlist: `page_view`, `scroll`, `user_engagement`,
+  `click` e `video_*` do GA4, e qualquer tradução que dê `visita`,
+  `scroll_profundidade`, `tempo_pagina`, `clique_*`, `video_*` ou
+  `whatsapp_*` (ver `lib/gtm.js`).
+- **Conversão:** nesses sites, ela vem do GTM (`purchase` vira
+  `conversao`). Não marque `conversao` também pelo tracker
+  (`relinqTrack('conversao')` ou `?relinq_evento=conversao`) nas páginas
+  da Sales, senão a venda conta duas vezes.
+
+### Mesma pessoa no tracker e no GTM
+
+O GTM identifica o visitante pelo `Client ID` do GA4; o tracker, pelo ID
+dele. O tracker lê o Client ID do cookie `_ga` e manda junto dos eventos
+dele. O `/api/track` guarda o par (tabela `visitante_ga`,
+`db/migration-12.sql`) e grava o lead/compra do GTM **na jornada da mesma
+pessoa** que visitou.
+
+- Precisa da `db/migration-12.sql`. Sem ela, nada quebra: os eventos do
+  GTM só ficam com o Client ID como visitante, fora da jornada.
+- O cookie `_ga` costuma ser criado depois da visita, então o par é
+  gravado no próximo evento do tracker (rolagem, clique, tempo na
+  página). Quem chega e já vira lead sem nenhum outro evento fica com o
+  Client ID.
+- Se o GA4 usar Client ID gerenciado pelo servidor (FPID, cookie que o
+  navegador não lê), o par não é formado. Nesse caso, a mesma limitação
+  acima vale pra todos.
 
 ### 1. Variáveis de ambiente (ver `.env.example`)
 
-- `GTM_SERVER_SECRET` — segredo compartilhado com a tag do GTM. Gere com
-  `openssl rand -hex 32`. Sem essa variável configurada, o endpoint
-  recusa qualquer requisição que se diga vinda do GTM.
-- `GTM_SITES_PERMITIDOS` — slugs de site aceitos (ex: `relinq-sales`).
-- `GTM_EVENTOS_PERMITIDOS` — nomes de evento aceitos (ex:
-  `lead,generate_lead,purchase`). Como o trigger manda **todo** evento
-  GA4, é essa lista que decide o que de fato vira registro no banco;
-  ajustar o que entra no tracker é só editar essa variável, sem tocar no
-  GTM.
+- `GTM_SERVER_SECRET`: segredo compartilhado com a tag do GTM. Gere com
+  `openssl rand -hex 32`. Sem essa variável, o endpoint não reconhece
+  nenhuma requisição como vinda do GTM.
+- `GTM_SITES_PERMITIDOS`: slugs de site aceitos (ex: `relinq-sales`). O
+  site também precisa estar cadastrado em `/sites`, senão a resposta é
+  `404`.
+- `GTM_EVENTOS_PERMITIDOS`: nomes de evento **do GA4** aceitos (ex:
+  `generate_lead,purchase`). Como o trigger manda **todo** evento GA4, é
+  essa lista que decide o que vira registro no banco, sem tocar no GTM.
+- `GTM_MAPA_EVENTOS` (opcional): traduções além da padrão
+  (`purchase` vira `conversao`), no formato `nome_ga4:nome_painel` (ex:
+  `generate_lead:quiz_finalizado` pra que o lead apareça no card de marcos
+  do meio do funil). `conversao` é só pra venda.
+
+As variáveis valem por ambiente na Vercel (Production, Preview). Pra
+testar num deploy de Preview, elas precisam estar marcadas pra Preview
+também.
 
 ### 2. Configuração da tag no GTM (container server)
 
@@ -417,25 +475,32 @@ Na tag "Solicitação HTTP" vinculada ao trigger "Todos os Eventos - GA4":
     "evento": "{{Nome do Evento}}",
     "pagina": "{{Page Location}}",
     "visitor_id": "{{Client ID}}",
-    "utm_source": "{{utm_source}}",
-    "utm_medium": "{{utm_medium}}",
-    "utm_campaign": "{{utm_campaign}}",
-    "utm_content": "{{utm_content}}",
-    "utm_term": "{{utm_term}}"
+    "user_agent": "{{User Agent}}"
   }
   ```
-  (`site` fica fixo em `"relinq-sales"` direto na tag — não precisa vir
-  de variável, já que essa tag é dedicada a essa LP/quiz.)
+  `site` fica fixo em `"relinq-sales"`, já que essa tag é dedicada a essa
+  LP. As UTMs saem da `pagina` (URL completa); se mandar `utm_*` no corpo,
+  o valor da tag tem prioridade. `user_agent` (variável de **Dados do
+  evento** `user_agent`) só serve pro dispositivo do lead/compra; sem ela,
+  o evento é gravado normalmente.
 
 ### 3. Testando
 
-1. Publique a tag em modo **Preview** do GTM antes de publicar de
-   verdade, e confirme no debug que ela dispara com status `201`
-   (evento aceito) ou `204` (evento fora da allowlist — normal, não é
-   erro) — nunca `401`/`403` (secret errado) nem `404`/`500`.
-2. Confirme, no mesmo Preview, que a tag da Meta continua disparando
-   normalmente, sem nenhuma mudança de comportamento.
-3. Só então publique a versão do container.
+1. Confirme que o `<script>` do tracker na Sales tem
+   `data-datalayer="off"`.
+2. Publique a tag em modo **Preview** do GTM e confirme no debug que ela
+   dispara com status `201` (evento aceito) ou `204` (evento fora da
+   allowlist ou que o tracker já mede, o que é normal). `404` significa
+   site não cadastrado em `/sites`, e `500` é erro no servidor.
+3. Faça um lead de teste e abra a pessoa na **Jornada**: o lead tem que
+   aparecer na mesma linha do tempo da visita. Se aparecer um evento
+   `generate_lead` solto, com um visitante só de números, o par ainda não
+   foi formado (falta a migration-12, ou não houve outro evento do
+   tracker antes do lead).
+4. Se aparecer `purchase` em vez de `conversao`, o secret da tag não bate
+   com o da Vercel: a requisição foi tratada como se viesse do navegador.
+5. Confirme, no mesmo Preview, que a tag da Meta continua disparando
+   normalmente. Só então publique a versão do container.
 
 ---
 
@@ -444,7 +509,7 @@ Na tag "Solicitação HTTP" vinculada ao trigger "Todos os Eventos - GA4":
 Quando o onboarding/fluxo roda em telas 100% nativas (Swift/Kotlin, sem
 WebView), não existe `tracker.js` rodando — então o próprio app precisa
 chamar `POST /api/track` diretamente, do mesmo jeito que o GTM server-side
-faz (ver seção acima), só que sem o header `x-gtm-secret` (esse caminho é
+faz (ver seção "Sites que usam GTM" acima), só que sem o header `x-gtm-secret` (esse caminho é
 só pra integrações servidor-a-servidor autenticadas; o app nativo usa o
 mesmo caminho do navegador, sem header extra).
 
