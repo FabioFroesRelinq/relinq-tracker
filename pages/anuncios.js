@@ -39,6 +39,27 @@ function formatarData(date) {
   return date.toISOString().slice(0, 10);
 }
 
+// Hoje (AAAA-MM-DD) no relógio de quem está olhando.
+function hojeLocal() {
+  var d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+
+// Enquanto a aba está aberta num período que inclui hoje, pede à Meta os
+// números de ontem e hoje a cada 2 minutos (ver DIAS_RAPIDA em lib/meta.js).
+const ATUALIZACAO_RAPIDA_MS = 2 * 60 * 1000;
+
+// "Chegaram" (visitantes ÷ cliques no link) acima de 100% quase sempre é a
+// Meta ainda contando os cliques (ela atualiza o gasto na hora e os cliques
+// com horas de atraso), não visitante a mais.
+const TEXTO_CLIQUES_ATRASADOS =
+  "Mais visitantes que cliques: a Meta ainda está contando os cliques do período (eles chegam com algumas horas de atraso; o gasto chega antes).";
+
+function fmtChegada(l) {
+  if (l.chegada != null && l.chegada > 100) return "—";
+  return fmtPct(l.chegada);
+}
+
 function criarFmtDinheiro(moeda) {
   var f;
   try {
@@ -353,6 +374,46 @@ export default function Anuncios() {
     [dados]
   );
 
+  // Atualização rápida: a cada 2 minutos, só com a aba visível e um período
+  // que inclua hoje. Busca a Meta (ontem e hoje) e relê o painel (visitantes
+  // do tracker inclusive). "Espere" e "em andamento" do servidor são normais
+  // aqui (outra aba ou a coleta completa chegou antes) e não aparecem.
+  var incluiHoje = dataFim >= hojeLocal();
+  var podeRapida = !!(dados && dados.configurado && dados.tabelaOk && dados.ultimaColeta);
+  const ultimaRapida = useRef(0);
+  useEffect(
+    function () {
+      if (!podeRapida || !incluiHoje) return;
+      function tique() {
+        if (document.hidden || Date.now() - ultimaRapida.current < ATUALIZACAO_RAPIDA_MS - 5000) return;
+        ultimaRapida.current = Date.now();
+        buscarJson("/api/anuncios", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ origem: "auto", rapida: true }),
+        })
+          .catch(function () {})
+          .finally(function () {
+            setRecarregar(function (n) {
+              return n + 1;
+            });
+          });
+      }
+      var primeira = setTimeout(tique, 3000);
+      var intervalo = setInterval(tique, ATUALIZACAO_RAPIDA_MS);
+      function aoVoltar() {
+        if (!document.hidden) tique();
+      }
+      document.addEventListener("visibilitychange", aoVoltar);
+      return function () {
+        clearTimeout(primeira);
+        clearInterval(intervalo);
+        document.removeEventListener("visibilitychange", aoVoltar);
+      };
+    },
+    [podeRapida, incluiHoje]
+  );
+
   function aplicarAtalho(dias) {
     setDataInicio(formatarData(new Date(Date.now() - dias * 24 * 60 * 60 * 1000)));
     setDataFim(formatarData(new Date()));
@@ -467,6 +528,7 @@ export default function Anuncios() {
     <span>
       Quanto cada anúncio da Meta gasta e o que os visitantes dele fazem depois do clique
       {dados && dados.ultimaColeta ? " · Meta atualizada " + haQuanto(dados.ultimaColeta) : ""}
+      {podeRapida && incluiHoje ? " (atualiza sozinha a cada 2 min)" : ""}
     </span>
   );
 
@@ -637,9 +699,16 @@ export default function Anuncios() {
               valor={fmtN(total.visitantes)}
               acento="#9a86ec"
               secundario={
-                total.cliquesLink > 0
-                  ? fmtPct(total.chegada) + " dos cliques chegaram · " + brl(div(total.gasto, total.visitantes)) + " por visitante"
-                  : brl(div(total.gasto, total.visitantes)) + " por visitante"
+                total.cliquesLink > 0 && total.visitantes > total.cliquesLink ? (
+                  <span title={TEXTO_CLIQUES_ATRASADOS}>
+                    mais que os cliques: a Meta ainda está contando os cliques · {brl(div(total.gasto, total.visitantes))} por
+                    visitante
+                  </span>
+                ) : total.cliquesLink > 0 ? (
+                  fmtPct(total.chegada) + " dos cliques chegaram · " + brl(div(total.gasto, total.visitantes)) + " por visitante"
+                ) : (
+                  brl(div(total.gasto, total.visitantes)) + " por visitante"
+                )
               }
             />
             <CartaoKpi
@@ -897,7 +966,9 @@ export default function Anuncios() {
                         <td className="num" title={l.soPelaCampanha ? fmtN(l.soPelaCampanha) + " identificados só pela UTM de campanha/conjunto" : undefined}>
                           {fmtN(l.visitantes)}
                         </td>
-                        <td className="num">{fmtPct(l.chegada)}</td>
+                        <td className="num" title={l.chegada > 100 ? TEXTO_CLIQUES_ATRASADOS : undefined}>
+                          {fmtChegada(l)}
+                        </td>
                         <td className="num">
                           {fmtN(l.conversoes)}
                           {l.taxaConv != null && <span className="sub-linha">{fmtPct(l.taxaConv)} dos visitantes</span>}
@@ -918,7 +989,9 @@ export default function Anuncios() {
                     </td>
                     <td className="num">{brl(total.cpc)}</td>
                     <td className="num">{fmtN(total.visitantes)}</td>
-                    <td className="num">{fmtPct(total.chegada)}</td>
+                    <td className="num" title={total.chegada > 100 ? TEXTO_CLIQUES_ATRASADOS : undefined}>
+                      {fmtChegada(total)}
+                    </td>
                     <td className="num">{fmtN(total.conversoes)}</td>
                     <td className="num">{brl(total.cpa)}</td>
                     <td className={estilos.meta}>{textoMeta(total, brl)}</td>

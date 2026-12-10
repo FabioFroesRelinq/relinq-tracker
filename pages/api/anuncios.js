@@ -9,8 +9,9 @@ import { escritaConfigurada, lerMudancas } from "../../lib/metaEscrita";
 //        cruzados com as visitas e conversões do tracker (lib/anuncios.js),
 //        mais as últimas mudanças feitas pelo painel e se quem pede pode
 //        fazer mudanças (admin + META_WRITE_TOKEN; ver /api/anuncios-mudar)
-//   POST { origem?: "auto" } -> coleta agora na Meta (lib/meta.js); no
-//        máximo uma a cada 3 minutos
+//   POST { origem?: "auto", rapida?: true } -> coleta agora na Meta
+//        (lib/meta.js): completa (7 dias) no máximo a cada 3 minutos; rápida
+//        (ontem e hoje, a página pede a cada 2 minutos) a cada 1,5 minuto
 // A coleta diária automática fica em /api/anuncios-coletar (cron da Vercel).
 
 export const config = { maxDuration: 60 };
@@ -39,7 +40,7 @@ async function handler(req, res) {
 
     if (req.method === "POST") {
       var origem = req.body && req.body.origem === "auto" ? "auto" : "manual";
-      var resultados = await coletar(pool, origem);
+      var resultados = await coletar(pool, origem, { rapida: !!(req.body && req.body.rapida) });
       return res.status(200).json({ resultados: resultados });
     }
 
