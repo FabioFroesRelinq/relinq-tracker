@@ -2,10 +2,13 @@ import { getPool } from "../../lib/db";
 import { coletar, metaConfigurado } from "../../lib/meta";
 import { lerPainel } from "../../lib/anuncios";
 import { comLogin } from "../../lib/auth";
+import { escritaConfigurada, lerMudancas } from "../../lib/metaEscrita";
 
-// Aba /anuncios do painel (só leitura na Meta).
+// Aba /anuncios do painel.
 //   GET  ?inicio&fim[&conta&conversao] -> números dos anúncios no período,
-//        cruzados com as visitas e conversões do tracker (lib/anuncios.js)
+//        cruzados com as visitas e conversões do tracker (lib/anuncios.js),
+//        mais as últimas mudanças feitas pelo painel e se quem pede pode
+//        fazer mudanças (admin + META_WRITE_TOKEN; ver /api/anuncios-mudar)
 //   POST { origem?: "auto" } -> coleta agora na Meta (lib/meta.js); no
 //        máximo uma a cada 3 minutos
 // A coleta diária automática fica em /api/anuncios-coletar (cron da Vercel).
@@ -17,7 +20,21 @@ async function handler(req, res) {
 
   try {
     if (req.method === "GET") {
-      return res.status(200).json(await lerPainel(pool, req.query));
+      var painel = await lerPainel(pool, req.query);
+      var mudancas = [];
+      try {
+        mudancas = await lerMudancas(pool, 20);
+      } catch (e) {
+        if (!(e && e.code === "ER_NO_SUCH_TABLE")) throw e;
+      }
+      return res.status(200).json(
+        Object.assign(painel, {
+          mudancas: mudancas,
+          escritaConfigurada: escritaConfigurada(),
+          podeMudar: escritaConfigurada() && req.usuario.papel === "admin",
+          admin: req.usuario.papel === "admin",
+        })
+      );
     }
 
     if (req.method === "POST") {
