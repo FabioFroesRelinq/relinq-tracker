@@ -61,6 +61,7 @@ export const config = {
     "/api/clarity",
     "/vsl",
     "/api/vsl",
+    "/resumo",
     "/api/resumo-diario",
   ],
 };

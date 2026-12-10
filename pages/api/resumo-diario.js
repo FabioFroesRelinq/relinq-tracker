@@ -1,7 +1,7 @@
 import { getPool } from "../../lib/db";
 import { lerManchetes, lerResumoDaLP, segredoConfigurado } from "../../lib/resumoDiario";
 
-// Seção "Resumo do dia" do Painel por LP (só leitura).
+// Aba "Resumo do dia" (pages/resumo.js), só leitura.
 //   GET ?site=<slug>[&dia=AAAA-MM-DD] -> resumo da LP no dia (padrão: o mais
 //       recente) e a lista de dias que têm resumo
 //   GET ?site=todas[&dia=]            -> manchete de cada LP no dia

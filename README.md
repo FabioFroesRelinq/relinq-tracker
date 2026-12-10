@@ -715,29 +715,44 @@ Os mesmos números aparecem em mais dois lugares:
   por LP, pela tag `relinq_site` da LP), nos últimos 30 dias. Quando a última
   visita é anterior à instalação do Clarity (ou de mais de 30 dias), o botão dá lugar a um aviso.
 
-## Resumo do dia com IA (Painel por LP)
+## Resumo do dia com IA (aba "Resumo do dia")
 
 Todo dia por volta das **07:30 de Brasília** o Claude escreve o resumo do
 **dia anterior** de cada LP pro time de marketing. Quem escreve é uma
 **tarefa agendada do Claude Code na nuvem**, na conta Claude do time: não
 usa chave da API da Anthropic nem gera cobrança à parte (usa o limite de uso
-da assinatura). O resumo aparece na seção **"Resumo do dia (IA)"**, logo
-abaixo dos cards do Painel por LP:
+da assinatura). O resumo tem aba própria, **"Resumo do dia"** (`/resumo`), a
+primeira do menu e a que abre depois do login (quem chegou ao login por um
+link de outra aba volta pra ela).
 
-- **manchete** e **resumo** do dia, com um selo (Dia bom / Dia normal / Atenção);
+Com **"Todas as LPs"** a aba mostra um cartão por LP: selo do dia (Dia bom /
+Dia normal / Pede atenção), a manchete e três números (visitantes, taxa e
+total do resultado da LP, com a variação contra a média dos 7 dias antes).
+As que pedem atenção vêm primeiro. Clicar no cartão abre a LP:
+
+- **manchete** e **resumo** do dia, com o selo;
+- **cartões** com visitantes, resultado da meta, quem clicou em algum botão,
+  quem saiu sem interagir e o tempo na página, comparados com a média dos 7
+  dias antes (com a linha dos últimos 8 dias);
+- **O que chamou atenção** (até 5 fatos com número) ao lado do **caminho do
+  visitante** (entraram → clicaram → resultado);
 - **O que melhorar**: mudanças concretas na página, oferta, campanha,
-  formulário ou vídeo, cada uma com a evidência (o número que a sustenta), a
-  ação e o impacto esperado;
-- **Destaques do dia**: até 5 fatos com número;
+  formulário ou vídeo, cada uma com o porquê (o número que a sustenta), o que
+  fazer e o impacto esperado;
+- **Os números em detalhe**: origem, celular x computador, até onde leram a
+  página, horário das visitas, vídeo, botões mais clicados e sinais de
+  frustração do Clarity;
 - **Gravações que valem assistir**: até 3 visitantes escolhidos pelo Claude
   (entre quem converteu, quem clicou e não converteu e quem leu tudo sem
   clicar), com o que observar e o botão que abre a gravação dele no Clarity;
 - **Avisos sobre os dados**: problema de tracking ou dado faltando, separado
   das melhorias.
 
-Com **"Todas as LPs juntas"** a seção mostra a manchete de cada LP; clicar
-abre a LP. O seletor no cabeçalho volta a dias anteriores (até 30). O resumo
-**não segue o período filtrado** no painel: é sempre de um dia inteiro.
+Os gráficos usam os mesmos números que o Claude leu (guardados junto do
+resumo), então texto e tela não divergem. O seletor volta a dias anteriores
+(até 30), e a URL guarda LP e dia (`/resumo?site=<slug>&dia=AAAA-MM-DD`), pra
+mandar o link de um resumo pra alguém. O resumo **não segue o período**
+filtrado nas outras abas: é sempre de um dia inteiro.
 
 **Como funciona.** A tarefa agendada chama
 `GET https://relinq-tracker.vercel.app/api/resumo-diario-externo`, que devolve
@@ -1024,7 +1039,7 @@ relinq-tracker/
   lib/resumoDiario.js                                   -> resumo diário: junta os números do dia, instruções pro Claude, grava e lê
   pages/api/resumo-diario.js                             -> lê os resumos pro painel (protegida)
   pages/api/resumo-diario-externo.js                     -> rota da tarefa agendada do Claude Code (pública, autenticada por RESUMO_IA_SECRET)
-  components/ResumoDiario.js                             -> seção "Resumo do dia (IA)" do Painel por LP
+  pages/resumo.js                                        -> aba "Resumo do dia" (cartões por LP e resumo completo com gráficos)
   docs/resumo-diario-tarefa.md                           -> prompt da tarefa agendada que escreve os resumos
   db/migration-14.sql                                    -> tabela "resumos_diarios"
 ```

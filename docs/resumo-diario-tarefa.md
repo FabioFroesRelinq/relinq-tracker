@@ -1,7 +1,7 @@
 # Prompt da tarefa agendada: resumo diário das LPs
 
-Tarefa agendada do Claude Code (claude.ai/code/routines) que escreve a seção
-"Resumo do dia (IA)" do Painel por LP. Ver a seção "Resumo do dia com IA"
+Tarefa agendada do Claude Code (claude.ai/code/routines) que escreve os
+resumos da aba "Resumo do dia" do painel. Ver a seção "Resumo do dia com IA"
 do README pra configuração (segredo, rede, horário).
 
 - Horário: `CRON_TZ=America/Sao_Paulo 30 7 * * *` (todo dia, 07:30 de Brasília)
@@ -16,7 +16,7 @@ faz deploy; este prompt continua igual.
 ## Prompt
 
 ```text
-Você escreve o resumo diário das landing pages (LPs) da Relinq para o time de marketing. O painel guarda o que você enviar e mostra na seção "Resumo do dia (IA)".
+Você escreve o resumo diário das landing pages (LPs) da Relinq para o time de marketing. O painel guarda o que você enviar e mostra na aba "Resumo do dia".
 
 1. Busque os dados (não mostre o valor do segredo em nenhuma saída):
 

@@ -19,7 +19,6 @@ import { buscarJson } from "../lib/buscarJson";
 import Ajuda from "../components/Ajuda";
 import AJUDA from "../lib/ajuda";
 import ComportamentoClarity from "../components/ComportamentoClarity";
-import ResumoDiario from "../components/ResumoDiario";
 
 function ehClique(tipoEvento) {
   return tipoEvento.indexOf("clique_") === 0;
@@ -717,16 +716,6 @@ export default function Dashboard() {
                   rodape={kAnt && <RodapeDelta rotulo={rotuloAntes} atual={k.tempo} anterior={kAnt.tempo} formatar={fmtTempo} />}
                 />
               </div>
-
-              <ResumoDiario
-                site={siteSelecionado}
-                aberta={!secoesFechadas["resumo-ia"]}
-                aoAlternar={alternarSecao}
-                aoEscolherLP={function (slug) {
-                  setSiteSelecionado(slug);
-                  if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
-                }}
-              />
 
               <Secao
                 id="funil"
