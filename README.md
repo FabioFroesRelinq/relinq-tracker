@@ -302,34 +302,30 @@ primeiro, 50 por vez ("Carregar mais"), com um filtro por nome, celular ou
 e-mail e, em cada linha, o plano (Free/pago, quando a pessoa finalizou) e o
 link pra jornada completa.
 
-### Telas que o app não reporta e o desfecho do plano
+### Telas do fluxo e o desfecho (dez/2026)
 
-O app dispara um `onboard_*` ao concluir cada tela, mas deixa de fora
-identificação, modo de trabalho e contatos, e a tela de planos termina só com
-`quiz_finalizado` (sem dizer qual plano nem se pagou). Pro funil ir até o fim,
-o `tracker.js` lê o **rascunho que o próprio app guarda no navegador**
-(`localStorage` `relinq:onboarding:draft`: tela atual, plano, ciclo, equipe) —
-só leitura; se o rascunho sumir ou mudar de formato, essas telas só deixam de
-aparecer, nada quebra:
+O fluxo atual tem 8 telas: boas-vindas, área de atuação, objetivos, como
+conheceu, serviços e preços, negócio e horários, criação da conta (quem já tem
+conta pula) e montagem da agenda. O app dispara sozinho o `onboard_*` de
+**todas** elas (`onboard_boas_vindas`, `onboard_area_atuacao`,
+`onboard_objetivos`, `onboard_como_conheceu`, `onboard_precos_duracao`,
+`onboard_resultado`, `onboard_conta`, `onboard_montagem`) e termina com
+`quiz_finalizado` — que é a **conclusão do cadastro** (meta "Conclusão de
+cadastro" da LP). A escolha do plano saiu do onboarding: quem chegou do site
+com um plano escolhido é mandado pro `/payment` depois do fim.
 
-- **`onboard_identificacao`, `onboard_modo_trabalho`, `onboard_contatos`** —
-  disparados quando a pessoa **sai pra frente** daquela tela (voltar e
-  avançar de novo não duplica). A identificação só conta se a conta foi criada.
-  `onboard_modo_trabalho` leva o rótulo "Sozinha"/"Com equipe".
-- **`onboard_plano`** — disparado no fim do fluxo, com rótulo `FREE` ou
-  `PLANO (CICLO)` (ex: `PRO (ANNUAL)`).
-- **`quiz_finalizado`** — ganha `respostas: { resultado: "free" | "pago",
-  plano, ciclo, forma_pagamento: "PIX" | "Cartão", equipe }`. Aparece na
-  Jornada, no card **Plano** ("Continuou no plano Free" ou "Pagou — PRO ·
-  Anual · PIX · 3 profissionais").
+O pagamento não faz mais parte do fluxo, e o tracker não registra plano nem
+pagamento do onboarding. O que o app não diz é só **qual tela a pessoa
+abriu**: o `tracker.js` lê do rascunho que o app guarda no navegador
+(`localStorage` `relinq:onboarding:draft:v2`, campo `stepId`) e manda
+`tela_onboarding` (só leitura; se o formato mudar, o registro das telas
+abertas só para, nada quebra).
 
-**"Pago" é inferido**: o app só conclui o fluxo pelo caminho do pagamento
-depois que o Mercado Pago aprova (cartão na hora, PIX quando cai), então o
-rótulo dele "Foi pro pagamento" é lido como pagamento aprovado. Exceção: se a
-chave do Mercado Pago não estiver configurada no app, ele manda a pessoa pro
-checkout completo e esse caso também sai como "pago", sem ter pago ainda. Quem
-escolhe um plano e desiste no meio do pagamento não gera desfecho — no funil
-aparece como quem parou antes de `onboard_plano`.
+Dados do fluxo anterior (até dez/2026: identificação, modo de trabalho,
+contatos, primeiro agendamento, escolha e pagamento do plano) continuam com
+nome no funil e na Jornada — as telas que só existiam nele aparecem marcadas
+"(fluxo antigo)", depois das atuais. O card **Plano** da Jornada ("Continuou
+no plano Free" / "Pagou — ...") só aparece pra quem fez o fluxo antigo.
 
 ### Ordem das telas e onde a pessoa parou
 
@@ -338,29 +334,22 @@ empate ou etapa pulada; e o abandono era atribuído ao **último evento
 enviado** — que marca uma tela *concluída*, então a pessoa na verdade estava
 na tela seguinte. Agora:
 
-- **Ordem** — fixa, a do app (`lib/onboardingTelas.js`): boas-vindas,
-  identificação, modo de trabalho, área, serviços, preços, negócio,
-  contatos, primeiro agendamento, como conheceu, plano.
+- **Ordem** — fixa, a do app (`lib/onboardingTelas.js`).
 - **Telas abertas** — o `tracker.js` manda `tela_onboarding` (rótulo = id da
   tela, valor = sequência que só cresce) toda vez que a pessoa abre uma tela,
   inclusive ao voltar. A **última tela aberta** de quem não finalizou é onde
   ela parou. A sequência (e não o horário, que tem resolução de 1 segundo)
   decide qual foi a última, mesmo se os envios chegarem fora de ordem.
-- **Pagamento** — a escolha do plano tem duas fases na mesma tela do app.
-  Quando as formas de pagamento aparecem, a tela vira `plan_payment`. No funil
-  ela fica na linha do plano, com o aviso "(N no pagamento)": separa quem
-  desistiu de escolher de quem desistiu de pagar.
 - **Chegaram / pararam aqui** — por etapa, e a % de abandono é sobre quem
   chegou na tela (não sobre quem a concluiu). Na Jornada, "parou aqui" marca
   a última tela aberta.
 - **Dados antigos** (de antes do `tela_onboarding`) não têm esse registro: a
   saída é *estimada* como a tela seguinte à última concluída, e a lista de
-  abandonos avisa "estimada". Contatos (só existe no app) fica fora da
-  estimativa.
+  abandonos avisa "estimada".
 
-Se o app ganhar, perder ou reordenar uma tela, ajuste `lib/onboardingTelas.js`
-(e, no `tracker.js`, `ORDEM_DAS_TELAS` — que só decide quando a tela é
-considerada concluída pras telas que o app não reporta).
+Se o app ganhar, perder ou reordenar uma tela, ajuste `lib/onboardingTelas.js`.
+Se o app mudar a chave do rascunho no navegador, ajuste `CHAVE_RASCUNHO` no
+`tracker.js` (sem ela, o registro das telas abertas para).
 
 ### Comparando com outro onboard
 
@@ -834,7 +823,8 @@ novo pelo "Run now": ela só completa as LPs que ficaram sem resumo.
   da atualização (por isso o painel mostra "medida em X de Y"). Importante: isso
   prova que o WhatsApp abriu, **não** que a mensagem foi enviada.
 - **Perfil da LP (meta principal e eventos esperados)**: em "Cadastrar LP" cada
-  LP escolhe a meta (card criado, conversão ou contato no WhatsApp) e, se
+  LP escolhe a meta (card criado, conversão, conclusão de cadastro — o
+  `quiz_finalizado`, fim do onboarding — ou contato no WhatsApp) e, se
   quiser, os eventos esperados. Com meta, o painel mostra cards "Meta" no topo,
   o funil e o resumo seguem a meta, e a TV usa os números dela. Em "Todas as
   LPs", vale a meta em comum (se as LPs tiverem metas diferentes, fica o modo

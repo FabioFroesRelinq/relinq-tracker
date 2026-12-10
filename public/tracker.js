@@ -494,19 +494,8 @@
    * como texto curto em "rotulo". Fica guardado à parte (tabela
    * "onboarding_respostas"), sem afetar a contagem do funil.
    */
-  // Gancho opcional que o onboarding (ver abaixo) usa pra enriquecer certos
-  // passos antes de sair — ex: o "quiz_finalizado" ganha plano/ciclo/desfecho.
-  var antesDoPasso = null;
-
   function enviarPasso(evento, opcoes) {
     opcoes = opcoes || {};
-    if (antesDoPasso) {
-      try {
-        opcoes = antesDoPasso(evento, opcoes) || opcoes;
-      } catch (e) {
-        // enriquecer é um extra: nunca pode impedir o passo de ser registrado
-      }
-    }
     var extra = {};
     if (opcoes.rotulo) extra.rotulo = opcoes.rotulo;
     if (opcoes.valor !== undefined && opcoes.valor !== null) extra.valor = opcoes.valor;
@@ -515,8 +504,8 @@
   }
 
   // --- Dados de quem se cadastra DENTRO do onboarding (leitura da própria tela) ---
-  // No onboarding do app (relinq-onboarding) a conta nasce na 2ª tela, e o
-  // app não manda esses dados pro tracker — então o script lê os campos da
+  // No onboarding do app (relinq-onboarding) a conta nasce na tela de
+  // criação de conta, e o app não manda esses dados pro tracker — então o script lê os campos da
   // tela e dispara "dados_cadastro" com { respostas: { negocio, email,
   // celular, nome_responsavel } }. Nada no app precisa mudar: ele já carrega
   // este script.
@@ -526,10 +515,10 @@
   // (negócio), email, tel (celular, com o país do seletor ao lado) e name
   // (nome de quem atende sozinha). Fica de fora, de propósito:
   //   - senha (nunca é lida);
-  //   - qualquer campo sem esses autocomplete — preço, duração, busca de
-  //     contatos e os dados da CLIENTE do primeiro agendamento (dado de
-  //     terceiros). O celular só é lido na tela que também tem o campo de
-  //     e-mail, pra não confundir com o WhatsApp da cliente.
+  //   - qualquer campo sem esses autocomplete — preço, duração, horários e
+  //     qualquer dado de CLIENTE (dado de terceiros). O celular só é lido na
+  //     tela que também tem o campo de e-mail, pra não confundir com um
+  //     telefone que não é o de quem se cadastra.
   //
   // Dispara assim que o campo é preenchido (não só ao concluir a tela):
   // quem digita e desiste também fica registrado. O evento NÃO começa com
@@ -574,13 +563,14 @@
         var enderecoEmail = valorDe(email).toLowerCase();
         if (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(enderecoEmail)) achados.email = enderecoEmail;
 
-        var negocio = valorDe(document.querySelector('input[autocomplete="organization"]'));
-        if (negocio.length >= 2) achados.negocio = negocio;
-
         var tel = document.querySelector('input[autocomplete="tel"]');
         var digitos = valorDe(tel).replace(/\D+/g, "");
         if (tel && digitos.length >= 8) achados.celular = codigoDoPais(tel) + digitos;
       }
+
+      // O nome do negócio fica numa tela própria (sem e-mail) desde dez/2026.
+      var negocio = valorDe(document.querySelector('input[autocomplete="organization"]'));
+      if (negocio.length >= 2) achados.negocio = negocio;
 
       var nome = valorDe(document.querySelector('input[autocomplete="name"]'));
       if (nome.length >= 2) achados.nome_responsavel = nome;
@@ -625,78 +615,35 @@
     window.addEventListener("pagehide", enviarSeMudou);
   })();
 
-  // --- Telas do onboarding que o app não reporta + desfecho do plano ---
-  // O app dispara um "onboard_*" ao concluir cada tela, mas deixa de fora a
-  // identificação (onde a conta nasce), o modo de trabalho e a agenda de
-  // contatos — e a tela de planos termina só com "quiz_finalizado", sem dizer
-  // qual plano nem se a pessoa pagou. Pra fechar o funil até o fim sem mexer
-  // no app, o tracker usa o rascunho que o próprio app guarda no navegador
-  // (localStorage "relinq:onboarding:draft": tela atual, plano, ciclo, equipe).
-  // É só leitura, e se o rascunho não existir ou mudar de formato nada quebra:
-  // essas telas só deixam de aparecer.
+  // --- Telas abertas do onboarding ---
+  // O app dispara um "onboard_*" ao CONCLUIR cada tela e "quiz_finalizado" no
+  // fim (cadastro concluído), mas não diz qual tela a pessoa ABRIU — e é isso
+  // que mostra onde quem desistiu parou. Pra fechar o funil sem mexer no app,
+  // o tracker lê o rascunho que o próprio app guarda no navegador
+  // ("relinq:onboarding:draft:v2", campo stepId = tela atual) e manda um
+  // "tela_onboarding" (rotulo = id da tela, valor = sequência crescente) a
+  // cada tela aberta. A última aberta de quem não finalizou é onde a pessoa
+  // parou. É só leitura: se o formato mudar, nada quebra — o registro das
+  // telas abertas só para.
   //
-  //   1) Ao SAIR (pra frente) de identificação, modo de trabalho ou contatos,
-  //      dispara onboard_identificacao / onboard_modo_trabalho / onboard_contatos
-  //      — assim quem abandona logo depois aparece no ponto certo do funil.
-  //   2) No "quiz_finalizado" (fim do fluxo), dispara onboard_plano e anexa ao
-  //      quiz_finalizado o desfecho: resultado "free" ou "pago", plano, ciclo,
-  //      forma de pagamento (cartão/PIX) e tamanho da equipe.
-  //
-  // "Pago": o app só conclui o fluxo pelo caminho do pagamento DEPOIS que o
-  // Mercado Pago aprova (cartão na hora, PIX quando cai) — por isso o rótulo
-  // "Foi pro pagamento" dele é lido aqui como pagamento aprovado. Quem escolhe
-  // um plano e desiste no meio do pagamento não gera desfecho nenhum.
+  // Ordem das telas: lib/onboardingTelas.js (fluxo de dez/2026).
   (function acompanharTelasDoOnboarding() {
     if (!capturaDoOnboardingLigada) return;
 
-    var CHAVE_RASCUNHO = "relinq:onboarding:draft";
-    var CHAVE_ENVIADOS = "relinq_onb_enviados";
-    var ORDEM_DAS_TELAS = [
-      "welcome", "identity", "work_mode", "area", "services", "service_prices",
-      "business", "contacts", "first_appointment", "source", "plan",
-    ];
+    var CHAVE_RASCUNHO = "relinq:onboarding:draft:v2";
 
-    // Eventos das telas que o app não reporta. Só dispara na saída pra frente.
-    var EVENTO_DA_TELA = {
-      identity: function () {
-        return ["onboard_identificacao", {}];
-      },
-      work_mode: function (rascunho) {
-        var rotulo = rascunho.workMode === "team" ? "Com equipe" : rascunho.workMode === "solo" ? "Sozinha" : null;
-        var opcoes = { respostas: { modo: rascunho.workMode || null, equipe: Number(rascunho.teamSize) || null } };
-        if (rotulo) opcoes.rotulo = rotulo;
-        return ["onboard_modo_trabalho", opcoes];
-      },
-      contacts: function () {
-        return ["onboard_contatos", {}];
-      },
-    };
-
-    var enviados = {};
+    // Sobra do fluxo anterior (marcava as telas já reportadas pelo tracker).
     try {
-      enviados = JSON.parse(localStorage.getItem(CHAVE_ENVIADOS)) || {};
+      localStorage.removeItem("relinq_onb_enviados");
     } catch (e) {}
 
-    function guardarEnviados() {
+    function lerJson(chave) {
       try {
-        localStorage.setItem(CHAVE_ENVIADOS, JSON.stringify(enviados));
-      } catch (e) {}
-    }
-
-    function lerRascunho() {
-      try {
-        return JSON.parse(localStorage.getItem(CHAVE_RASCUNHO)) || {};
+        var valor = JSON.parse(localStorage.getItem(chave));
+        return valor && typeof valor === "object" ? valor : {};
       } catch (e) {
         return {};
       }
-    }
-
-    var telaAtual = null;
-    var telaVista = null;
-    var entrouEm = Date.now();
-
-    function segundosNaTela() {
-      return Math.round((Date.now() - entrouEm) / 1000);
     }
 
     // Número de sequência das telas abertas: só cresce, mesmo entre recargas.
@@ -716,101 +663,18 @@
       return seq;
     }
 
-    // Tela em que a pessoa ESTÁ agora. A escolha do plano tem duas fases na
-    // mesma tela do app; a de pagamento (formas de pagamento visíveis) conta
-    // à parte, pra separar quem desistiu de escolher de quem desistiu de pagar.
-    function telaEfetiva(rascunho) {
-      var tela = rascunho.stepId;
-      if (!tela) return null;
-      if (tela === "plan" && document.querySelector(".onb-methods")) return "plan_payment";
-      return tela;
-    }
-
+    // O app só grava a tela no rascunho a partir da 2ª (na de boas-vindas de
+    // quem está começando o rascunho ainda não tem tela).
+    var telaVista = null;
     function verificarTela() {
-      var rascunho = lerRascunho();
-
-      // Toda tela aberta vira um registro — é ele que diz ONDE a pessoa
-      // parou (a última tela aberta de quem não finalizou).
-      var efetiva = telaEfetiva(rascunho);
-      if (efetiva && efetiva !== telaVista) {
-        telaVista = efetiva;
-        enviarPayload(montarPayload("tela_onboarding", { rotulo: efetiva, valor: proximaSequencia() }));
-      }
-
-      var tela = rascunho.stepId;
-      if (!tela || tela === telaAtual) return;
-
-      var anterior = telaAtual;
-      var segundos = segundosNaTela();
-      telaAtual = tela;
-      entrouEm = Date.now();
-
-      // Primeira leitura: só aprende onde a pessoa está.
-      if (!anterior) return;
-
-      var avancou = ORDEM_DAS_TELAS.indexOf(tela) > ORDEM_DAS_TELAS.indexOf(anterior) && ORDEM_DAS_TELAS.indexOf(anterior) !== -1;
-      if (!avancou || !EVENTO_DA_TELA[anterior] || enviados[anterior]) return;
-      // Sem conta criada, a tela de identificação não foi concluída (ex: foi
-      // pro login) — não conta como passo feito.
-      if (anterior === "identity" && !rascunho.accountCreated) return;
-
-      var evento = EVENTO_DA_TELA[anterior](rascunho);
-      enviados[anterior] = 1;
-      guardarEnviados();
-      evento[1].valor = segundos;
-      enviarPayload(montarPayload(evento[0], evento[1]));
+      var tela = lerJson(CHAVE_RASCUNHO).stepId;
+      if (typeof tela !== "string" || !tela || tela === telaVista) return;
+      telaVista = tela;
+      enviarPayload(montarPayload("tela_onboarding", { rotulo: tela, valor: proximaSequencia() }));
     }
 
     setInterval(verificarTela, 500);
     verificarTela();
-
-    function formaDePagamentoNaTela() {
-      var el = document.querySelector(".onb-method--on .onb-method__name");
-      var texto = el ? el.textContent || "" : "";
-      if (/pix/i.test(texto)) return "PIX";
-      if (/cart/i.test(texto)) return "Cartão";
-      return null;
-    }
-
-    antesDoPasso = function (evento, opcoes) {
-      if (evento === "onboard_plano") {
-        enviados.plano = 1;
-        guardarEnviados();
-        return opcoes;
-      }
-      if (evento !== "quiz_finalizado") return opcoes;
-
-      var rascunho = lerRascunho();
-      var pago = /pagamento/i.test(opcoes.rotulo || "");
-      // No Free, o plano do rascunho é só o que ela estava olhando na vitrine.
-      var plano = pago ? rascunho.planId || null : "FREE";
-      var ciclo = pago ? rascunho.billingCycle || null : null;
-
-      var desfecho = {
-        resultado: pago ? "pago" : "free",
-        plano: plano,
-        ciclo: ciclo,
-        forma_pagamento: pago ? formaDePagamentoNaTela() : null,
-        equipe: Number(rascunho.teamSize) || null,
-      };
-
-      // Se o app não mandou o passo do plano (o normal), manda agora.
-      if (!enviados.plano) {
-        enviarPayload(
-          montarPayload("onboard_plano", {
-            rotulo: pago ? (plano || "—") + (ciclo ? " (" + ciclo + ")" : "") : "FREE",
-            valor: segundosNaTela(),
-            respostas: desfecho,
-          })
-        );
-      }
-
-      // Fim do fluxo: zera, pro próximo onboarding feito neste mesmo navegador.
-      enviados = {};
-      guardarEnviados();
-
-      return Object.assign({}, opcoes, { respostas: desfecho });
-    };
   })();
 
   // --- Auto-detecção de CTAs (sem precisar de onclick="relinqTrack(...)") ---

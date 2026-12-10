@@ -181,6 +181,18 @@ export function ResumoPainel({ stats, k, kAnt, nomeLP, todas, meta }) {
         </>
       );
     });
+  } else if (dm && meta === "cadastro") {
+    partes.push(function () {
+      return k.cadastros > 0 ? (
+        <>
+          <F>{fmtN(k.cadastros)} {k.cadastros === 1 ? "pessoa concluiu" : "pessoas concluíram"} o cadastro</F> ({fmtPct1(k.taxaCadastro)} dos visitantes)
+        </>
+      ) : (
+        <>
+          <F>ninguém concluiu o cadastro</F>
+        </>
+      );
+    });
   } else if (dm && meta === "whatsapp") {
     partes.push(function () {
       if (dm.medida) {

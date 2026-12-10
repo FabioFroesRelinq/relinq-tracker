@@ -1,12 +1,12 @@
 import { getPool } from "../../lib/db";
 import {
-  TELAS_DO_ONBOARDING,
   TELA_PAGAMENTO,
   NOME_TELA_PAGAMENTO,
   EVENTO_TELA_VISTA,
   telaPorId,
+  telaPorEvento,
   posicaoDoEvento,
-  proximaTelaDepoisDe,
+  telaEstimadaDepoisDe,
 } from "../../lib/onboardingTelas";
 
 // Estatísticas da tela /onboarding: funil de etapas de um fluxo de várias
@@ -94,9 +94,7 @@ async function localizarSaidas(pool, condSiteId, filtroData) {
     });
 
     if (melhor) {
-      const prox = proximaTelaDepoisDe(melhor);
-      // Concluiu até a última tela e não finalizou: parou nela mesma.
-      const t = prox || telaPorId("plan");
+      const t = telaEstimadaDepoisDe(melhor);
       return Object.assign(base, {
         origem: "estimada",
         tela: t.tela,
@@ -245,7 +243,7 @@ async function calcularFunilDoSite(pool, siteId, inicio, fim) {
   });
 
   etapas = etapas.map(function (e) {
-    const t = TELAS_DO_ONBOARDING.find(function (x) { return x.evento === e.evento; });
+    const t = telaPorEvento(e.evento);
     return Object.assign({ nome: t ? t.nome : null }, e);
   });
 
