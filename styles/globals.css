@@ -2119,3 +2119,232 @@ svg text { font-family: var(--fonte); }
     min-width: 620px;
   }
 }
+
+/* =====================================================================
+   Resumo do dia (IA) — seção do Painel por LP (components/ResumoDiario.js)
+   ===================================================================== */
+.resumo-ia {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.resumo-topo {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.secao h3.resumo-manchete {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.4;
+  margin: 0;
+}
+
+.resumo-texto {
+  color: var(--texto);
+  font-size: 0.875rem;
+  line-height: 1.6;
+  margin: 0;
+  max-width: 900px;
+}
+
+.resumo-selo {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  background: var(--neutro-suave);
+  color: var(--texto-medio);
+}
+
+.resumo-tom-positivo,
+.resumo-impacto-baixo {
+  background: var(--sucesso-suave);
+  color: var(--sucesso);
+}
+
+.resumo-tom-atencao,
+.resumo-impacto-alto {
+  background: var(--perigo-suave);
+  color: var(--perigo);
+}
+
+.resumo-impacto-medio {
+  background: var(--alerta-suave);
+  color: var(--alerta);
+}
+
+.resumo-area {
+  background: var(--primaria-suave);
+  color: var(--primaria-texto);
+}
+
+.resumo-colunas {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 20px;
+  align-items: start;
+}
+
+@media (max-width: 1000px) {
+  .resumo-colunas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.resumo-subtitulo {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--texto-suave);
+  margin: 0 0 8px;
+}
+
+.resumo-subtitulo:not(:first-child) {
+  margin-top: 18px;
+}
+
+.resumo-melhorias,
+.resumo-destaques,
+.resumo-gravacoes,
+.resumo-avisos,
+.resumo-manchetes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.resumo-melhoria,
+.resumo-gravacoes li {
+  border: 1px solid var(--borda);
+  background: var(--superficie-3);
+  border-radius: var(--raio);
+  padding: 12px 14px;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  color: var(--texto);
+}
+
+.resumo-melhoria p,
+.resumo-gravacoes p {
+  margin: 4px 0 0;
+}
+
+.resumo-melhoria-topo {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.resumo-melhoria-titulo {
+  color: var(--texto-forte);
+  font-size: 0.875rem;
+}
+
+.resumo-rotulo {
+  color: var(--texto-suave);
+  font-weight: 600;
+}
+
+.resumo-destaque {
+  position: relative;
+  padding-left: 16px;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  color: var(--texto);
+}
+
+.resumo-destaque::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.5em;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--texto-mudo);
+}
+
+.resumo-destaque-positivo::before {
+  background: var(--sucesso);
+}
+
+.resumo-destaque-negativo::before {
+  background: var(--perigo);
+}
+
+.resumo-gravacao-rodape {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.resumo-avisos li {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--texto-medio);
+  padding: 8px 12px;
+  border-radius: var(--raio-sm);
+  background: var(--alerta-suave);
+}
+
+.resumo-rodape,
+.resumo-vazio {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.resumo-rodape {
+  border-top: 1px solid var(--borda);
+  padding-top: 12px;
+}
+
+.resumo-manchete-lp {
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  background: var(--superficie-3);
+  color: var(--texto);
+  cursor: pointer;
+}
+
+.resumo-manchete-lp:hover {
+  background: var(--hover-item);
+  border-color: var(--borda-forte);
+}
+
+.resumo-manchete-nome {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  color: var(--texto-forte);
+}
+
+.resumo-manchete-texto {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}

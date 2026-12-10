@@ -36,6 +36,7 @@ uma nova publicação.
    mysql -u root -p relinq_tracker_db < db/migration-11.sql  # aba Clarity: coletas da API do Microsoft Clarity (opcional)
    mysql -u root -p relinq_tracker_db < db/migration-12.sql  # liga o visitante do tracker ao do GTM (opcional, só pra sites com GTM)
    mysql -u root -p relinq_tracker_db < db/migration-13.sql  # aba VSL: pitch, valor da conversão e metas de cada VSL (opcional)
+   mysql -u root -p relinq_tracker_db < db/migration-14.sql  # Painel por LP: resumo diário escrito pelo Claude (opcional)
    ```
    Na Hostinger (via phpMyAdmin), é o mesmo conteúdo, só sem os comandos
    `CREATE DATABASE`/`USE` — cole direto com o banco certo já selecionado.
@@ -721,6 +722,82 @@ Os mesmos números aparecem em mais dois lugares:
   por LP, pela tag `relinq_site` da LP), nos últimos 30 dias. Quando a última
   visita é anterior à instalação do Clarity (ou de mais de 30 dias), o botão dá lugar a um aviso.
 
+## Resumo do dia com IA (Painel por LP)
+
+Todo dia por volta das **07:30 de Brasília** o Claude escreve o resumo do
+**dia anterior** de cada LP pro time de marketing. Quem escreve é uma
+**tarefa agendada do Claude Code na nuvem**, na conta Claude do time: não
+usa chave da API da Anthropic nem gera cobrança à parte (usa o limite de uso
+da assinatura). O resumo aparece na seção **"Resumo do dia (IA)"**, logo
+abaixo dos cards do Painel por LP:
+
+- **manchete** e **resumo** do dia, com um selo (Dia bom / Dia normal / Atenção);
+- **O que melhorar**: mudanças concretas na página, oferta, campanha,
+  formulário ou vídeo, cada uma com a evidência (o número que a sustenta), a
+  ação e o impacto esperado;
+- **Destaques do dia**: até 5 fatos com número;
+- **Gravações que valem assistir**: até 3 visitantes escolhidos pelo Claude
+  (entre quem converteu, quem clicou e não converteu e quem leu tudo sem
+  clicar), com o que observar e o botão que abre a gravação dele no Clarity;
+- **Avisos sobre os dados**: problema de tracking ou dado faltando, separado
+  das melhorias.
+
+Com **"Todas as LPs juntas"** a seção mostra a manchete de cada LP; clicar
+abre a LP. O seletor no cabeçalho volta a dias anteriores (até 30). O resumo
+**não segue o período filtrado** no painel: é sempre de um dia inteiro.
+
+**Como funciona.** A tarefa agendada chama
+`GET https://relinq-tracker.vercel.app/api/resumo-diario-externo`, que devolve
+as instruções de análise, o formato da resposta (JSON Schema) e os números de
+cada LP com pelo menos **5 visitantes** no dia anterior que ainda não tem
+resumo. Pra cada LP, ela escreve o resumo e manda de volta em `POST` na mesma
+rota, que confere o formato e grava em `resumos_diarios`. As instruções
+ficam no código (`lib/resumoDiario.js`, `INSTRUCOES`), então pra mudar o
+jeito de analisar basta mudar ali e fazer deploy: a tarefa agendada não muda.
+
+O Clarity não deixa exportar o conteúdo das gravações, então o Claude não
+"assiste" nada. Ele lê:
+
+- do tracker: funil até o resultado (pela **meta** do cadastro da LP),
+  rejeição, rolagem, tempo, cliques por botão, vídeo, horários, e a quebra
+  por origem, campanha, criativo e dispositivo, comparando com a média dos 7
+  dias anteriores e o mesmo dia da semana passada;
+- do Clarity: rolagem, tempo ativo e sinais de frustração das páginas da LP,
+  da coleta da meia-noite (precisa do Domínio no cadastro da LP);
+- o perfil de até 12 visitantes candidatos a gravação (dispositivo, origem,
+  campanha, rolagem, tempo, cliques), identificados só por código (V1, V2...).
+
+Nenhum dado pessoal sai do painel: nada de nome, e-mail, celular, cidade ou
+ID do visitante. O JSON exato que o Claude leu fica em
+`resumos_diarios.dados_json`, pra conferir de onde saiu cada afirmação.
+
+**Rota da tarefa** (`/api/resumo-diario-externo`, protegida pelo segredo
+`RESUMO_IA_SECRET` em `Authorization: Bearer <segredo>`):
+
+- `GET` → dia de ontem; `?dia=AAAA-MM-DD` escolhe outro dia; `&refazer=1`
+  inclui as LPs que já têm resumo (pra refazer);
+- `POST` com `{ "slug", "dia", "modelo", "resumo" }` grava o resumo de uma
+  LP (refazer um dia sobrescreve).
+
+O segredo só abre essa rota: números agregados das LPs e gravação dos
+resumos, nada do resto do painel.
+
+**Pra ligar:**
+
+1. Rode `db/migration-14.sql` no banco.
+2. Gere um segredo (`openssl rand -hex 32`) e crie na Vercel a variável
+   `RESUMO_IA_SECRET` com ele. Faça um novo deploy.
+3. No Claude Code (claude.ai/code), no ambiente que a tarefa usa:
+   - em **Network access**, libere `relinq-tracker.vercel.app` (ou acesso
+     total à internet);
+   - em **Environment variables**, crie `RESUMO_IA_SECRET` com o mesmo valor.
+4. Crie a tarefa agendada (claude.ai/code/routines) para
+   `CRON_TZ=America/Sao_Paulo 30 7 * * *`, com o prompt de
+   `docs/resumo-diario-tarefa.md`. Use "Run now" uma vez pra testar.
+
+Se um dia falhar (tarefa não rodou, painel fora do ar), rode a tarefa de
+novo pelo "Run now": ela só completa as LPs que ficaram sem resumo.
+
 ## Usando o painel
 
 - **Seletor de LP** (topo): escolhe uma LP específica, ou **"📊 Todas as
@@ -950,6 +1027,12 @@ relinq-tracker/
   lib/clarity.js                                     -> chamada à API de exportação do Clarity e leitura da resposta
   db/migration-11.sql                                 -> tabela "clarity_coletas"
   vercel.json                                          -> agenda a coleta diária do Clarity
+  lib/resumoDiario.js                                   -> resumo diário: junta os números do dia, instruções pro Claude, grava e lê
+  pages/api/resumo-diario.js                             -> lê os resumos pro painel (protegida)
+  pages/api/resumo-diario-externo.js                     -> rota da tarefa agendada do Claude Code (pública, autenticada por RESUMO_IA_SECRET)
+  components/ResumoDiario.js                             -> seção "Resumo do dia (IA)" do Painel por LP
+  docs/resumo-diario-tarefa.md                           -> prompt da tarefa agendada que escreve os resumos
+  db/migration-14.sql                                    -> tabela "resumos_diarios"
 ```
 
 ---
