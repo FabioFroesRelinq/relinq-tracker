@@ -721,6 +721,55 @@ Os mesmos números aparecem em mais dois lugares:
   por LP, pela tag `relinq_site` da LP), nos últimos 30 dias. Quando a última
   visita é anterior à instalação do Clarity (ou de mais de 30 dias), o botão dá lugar a um aviso.
 
+## Anúncios da Meta (aba `/anuncios`)
+
+Traz do Gerenciador de Anúncios o investimento, as impressões, os cliques e os
+resultados de cada campanha, conjunto e anúncio, dia a dia, e o estado de cada
+um (no ar, pausado, em análise, reprovado) com o orçamento. Ao lado, mostra o
+que o **tracker** viu dos visitantes desses anúncios: quantos chegaram de fato
+no site, quantos converteram e quanto custou cada conversão. A integração é
+**só leitura**: o painel não pausa nem muda nada na conta.
+
+Pra funcionar:
+
+1. Rode `db/migration-15.sql` no banco.
+2. No **Business Manager → Configurações do negócio → Usuários do sistema**,
+   crie um usuário do sistema, dê a ele acesso à conta de anúncios e gere um
+   token só com `ads_read` (validade "Nunca").
+3. Na Vercel, crie `META_ACCESS_TOKEN` (o token) e `META_AD_ACCOUNT_IDS` (o
+   número depois de `act=` na URL do Gerenciador; várias contas separadas por
+   vírgula). O `CRON_SECRET` é o mesmo do Clarity. Faça um novo deploy.
+
+Como o Clarity, o painel nunca consulta a Meta na hora de mostrar: cada coleta
+grava em `meta_anuncios_diario` (números por anúncio e dia) e `meta_anuncios`
+(estado atual). A primeira coleta traz 30 dias; as seguintes regravam os
+últimos 7, porque a Meta ainda ajusta gasto e conversões atribuídas por alguns
+dias. Coletas acontecem pelo cron diário (06:00 de Brasília, `vercel.json`),
+pelo botão **Atualizar agora** e sozinhas quando alguém abre a aba e os números
+têm mais de 1h (no máximo uma a cada 3 minutos).
+
+### Marcando os anúncios (UTMs)
+
+Pro tracker saber de qual anúncio cada visitante veio, cole em **Rastreamento →
+Parâmetros de URL** de cada anúncio:
+
+```
+utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}&utm_term={{adset.name}}&utm_content={{ad.id}}
+```
+
+A Meta troca cada `{{...}}` na hora do clique. O anúncio vai por ID (casa exato
+mesmo se renomearem); campanha e conjunto por nome, pra continuarem legíveis
+no Painel por LP e na VSL. Anúncios marcados com o **nome** em `utm_content`
+também são reconhecidos (com desempate por campanha e conjunto quando há nomes
+repetidos), mas só em visitas que parecem vir da Meta (`utm_source` do
+Facebook/Instagram ou `fbclid`). A aba avisa quando um anúncio no ar está sem
+a UTM e lista as visitas da Meta que não bateram com nenhum anúncio.
+
+Os números da Meta ("Meta conta": leads, compras, conversas) e os do tracker
+nunca vão bater exatamente: a Meta usa a janela de atribuição da conta (conta
+quem viu o anúncio e converteu dias depois), e o tracker só conta quem chegou
+pelo link e converteu dentro do período.
+
 ## Usando o painel
 
 - **Seletor de LP** (topo): escolhe uma LP específica, ou **"📊 Todas as
@@ -949,7 +998,13 @@ relinq-tracker/
   pages/api/clarity-coletar.js                      -> coleta diária do cron da Vercel (pública, autenticada por CRON_SECRET)
   lib/clarity.js                                     -> chamada à API de exportação do Clarity e leitura da resposta
   db/migration-11.sql                                 -> tabela "clarity_coletas"
-  vercel.json                                          -> agenda a coleta diária do Clarity
+  pages/anuncios.js                                    -> tela "Anúncios": campanhas da Meta cruzadas com o tracker
+  pages/api/anuncios.js                                -> lê os anúncios + visitantes e faz coleta manual (protegida)
+  pages/api/anuncios-coletar.js                        -> coleta diária do cron da Vercel (pública, autenticada por CRON_SECRET)
+  lib/meta.js                                          -> chamadas à Marketing API da Meta (só leitura) e gravação
+  lib/anuncios.js                                      -> cruzamento anúncio x visitante pelas UTMs
+  db/migration-15.sql                                  -> tabelas "meta_contas", "meta_anuncios", "meta_anuncios_diario", "meta_coletas"
+  vercel.json                                          -> agenda as coletas diárias do Clarity e da Meta
 ```
 
 ---

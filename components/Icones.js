@@ -134,6 +134,13 @@ const CAMINHOS = {
     </>
   ),
   externo: <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />,
+  megafone: (
+    <>
+      <path d="M3 10v4a1 1 0 0 0 1 1h3l6 4V5L7 9H4a1 1 0 0 0-1 1z" />
+      <path d="M17 8.5a5 5 0 0 1 0 7" />
+      <path d="M19.8 6a8.5 8.5 0 0 1 0 12" />
+    </>
+  ),
   ajuda: (
     <>
       <circle cx="12" cy="12" r="9" />
