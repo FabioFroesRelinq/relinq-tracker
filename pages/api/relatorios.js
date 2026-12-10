@@ -1,4 +1,5 @@
 import { getPool } from "../../lib/db";
+import { comLogin } from "../../lib/auth";
 
 // Cada medição de "tempo_pagina" é limitada a 30 min antes de entrar na média.
 // Sem isso, uma aba esquecida aberta em segundo plano distorce o número.
@@ -164,7 +165,7 @@ async function consultarPeriodo(pool, siteIds, inicio, fim, horaFim) {
   return { total: resTotal[0][0], porSite, porDia };
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== "GET") {
     return res.status(405).json({ erro: "Método não permitido" });
   }
@@ -279,3 +280,6 @@ export default async function handler(req, res) {
     return res.status(500).json({ erro: "Erro interno ao calcular relatórios" });
   }
 }
+
+// Só com login (sessão conferida no banco, ver lib/auth.js).
+export default comLogin(handler);

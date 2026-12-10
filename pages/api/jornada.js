@@ -1,6 +1,7 @@
 import { getPool } from "../../lib/db";
 import { infoFuso } from "../../lib/fuso";
 import { origemDoEvento, ehEntradaExterna } from "../../lib/origem";
+import { comLogin } from "../../lib/auth";
 
 // Passo especial: dados de quem se cadastra dentro do onboarding, lidos da
 // própria tela pelo tracker.js (negócio, e-mail, celular, nome). Não é uma
@@ -322,7 +323,7 @@ async function listarVisitantes(pool, desl, { dias, site, q, limite, offset }) {
   return { total: Number(contagem.total) || 0, itens };
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== "GET") {
     return res.status(405).json({ erro: "Método não permitido" });
   }
@@ -568,3 +569,6 @@ export default async function handler(req, res) {
     return res.status(500).json({ erro: "Erro interno ao buscar jornada" });
   }
 }
+
+// Só com login (sessão conferida no banco, ver lib/auth.js).
+export default comLogin(handler);

@@ -6,6 +6,7 @@ import AvisosCards from "./AvisosCards";
 import MenuAvisos from "./MenuAvisos";
 import useAvisoCards from "./useAvisoCards";
 import { montarQueryFiltro } from "../lib/filtroUrl";
+import useEu, { esquecerEu } from "../lib/useEu";
 import estilos from "../styles/shell.module.css";
 
 const LOGO =
@@ -38,6 +39,7 @@ const GRUPOS = [
       { href: "/saude", rotulo: "Saúde do tracking", icone: "pulso" },
       { href: "/sites", rotulo: "Cadastrar LP", icone: "mais" },
       { href: "/tv", rotulo: "Modo TV", icone: "tv" },
+      { href: "/usuarios", rotulo: "Usuários", icone: "escudo", soAdmin: true },
     ],
   },
 ];
@@ -49,6 +51,7 @@ export default function Shell({ titulo, subtitulo, acoes, children, filtro }) {
   const [gavetaAberta, setGavetaAberta] = useState(false);
   const [tema, setTema] = useState("claro");
   const avisosCard = useAvisoCards();
+  const eu = useEu();
   // Sufixo com o filtro (LP/período) da página atual, pra quem navegar
   // pelo menu lateral continuar vendo o mesmo recorte na página seguinte.
   const sufixoFiltro = montarQueryFiltro(filtro);
@@ -79,11 +82,34 @@ export default function Shell({ titulo, subtitulo, acoes, children, filtro }) {
     setTema(novo);
   }
 
+  // Senha temporária: enquanto a pessoa não cria a dela, só Minha conta abre.
+  useEffect(
+    function () {
+      if (eu && eu.trocarSenha && router.pathname !== "/conta") {
+        router.replace("/conta?trocar=1&redirect=" + encodeURIComponent(router.asPath));
+      }
+    },
+    [eu, router]
+  );
+
   function sair() {
     fetch("/api/logout", { method: "POST" }).finally(function () {
+      esquecerEu();
       router.push("/login");
     });
   }
+
+  var iniciais = eu
+    ? String(eu.nome || eu.email)
+        .trim()
+        .split(/\s+/)
+        .slice(0, 2)
+        .map(function (p) {
+          return p[0];
+        })
+        .join("")
+        .toUpperCase()
+    : "";
 
   function ativo(href) {
     return href === "/" ? router.pathname === "/" : router.pathname.indexOf(href) === 0;
@@ -152,7 +178,11 @@ export default function Shell({ titulo, subtitulo, acoes, children, filtro }) {
             return (
               <div key={grupo.titulo} className={estilos.grupo}>
                 <span className={estilos.grupoTitulo}>{grupo.titulo}</span>
-                {grupo.itens.map(function (item) {
+                {grupo.itens
+                  .filter(function (item) {
+                    return !item.soAdmin || (eu && eu.papel === "admin");
+                  })
+                  .map(function (item) {
                   var on = ativo(item.href);
                   return (
                     <Link
@@ -179,6 +209,14 @@ export default function Shell({ titulo, subtitulo, acoes, children, filtro }) {
             pedirPermissao={avisosCard.pedirPermissao}
             classeItem={estilos.item}
           />
+          <Link
+            href="/conta"
+            className={estilos.item + (ativo("/conta") ? " " + estilos.itemAtivo : "")}
+            aria-current={ativo("/conta") ? "page" : undefined}
+          >
+            <Icone nome="chave" tamanho={16} />
+            Minha conta
+          </Link>
           <button type="button" className={estilos.item} onClick={sair}>
             <Icone nome="sair" tamanho={16} />
             Sair
@@ -209,9 +247,14 @@ export default function Shell({ titulo, subtitulo, acoes, children, filtro }) {
             >
               <Icone nome={tema === "claro" ? "lua" : "sol"} tamanho={16} />
             </button>
-            <span className={estilos.avatar} title="Time Relinq">
-              R
-            </span>
+            <Link
+              href="/conta"
+              className={estilos.avatar}
+              title={eu ? eu.nome + " (" + eu.email + ")" + (eu.papel === "admin" ? " · admin" : "") : "Minha conta"}
+              aria-label="Minha conta"
+            >
+              {iniciais || "·"}
+            </Link>
           </div>
         </header>
         <div className={estilos.conteudo}>

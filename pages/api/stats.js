@@ -1,6 +1,7 @@
 import { getPool } from "../../lib/db";
 import { infoFuso } from "../../lib/fuso";
 import { origemDoEvento, rotuloDaOrigem, nomeDoCanal } from "../../lib/origem";
+import { comLogin } from "../../lib/auth";
 
 // --- Quebra por origem ---
 // Só a "visita" carrega origem, mas cliques e conversões também precisam ser
@@ -93,7 +94,7 @@ async function consultarPorOrigem(pool, condSite, paramsSite, filtroData) {
   });
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== "GET") {
     return res.status(405).json({ erro: "Método não permitido" });
   }
@@ -550,3 +551,6 @@ export default async function handler(req, res) {
     return res.status(500).json({ erro: "Erro interno ao calcular estatísticas" });
   }
 }
+
+// Só com login (sessão conferida no banco, ver lib/auth.js).
+export default comLogin(handler);

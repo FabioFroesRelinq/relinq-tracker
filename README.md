@@ -37,6 +37,8 @@ uma nova publicação.
    mysql -u root -p relinq_tracker_db < db/migration-12.sql  # liga o visitante do tracker ao do GTM (opcional, só pra sites com GTM)
    mysql -u root -p relinq_tracker_db < db/migration-13.sql  # aba VSL: pitch, valor da conversão e metas de cada VSL (opcional)
    mysql -u root -p relinq_tracker_db < db/migration-14.sql  # Painel por LP: resumo diário escrito pelo Claude (opcional)
+   mysql -u root -p relinq_tracker_db < db/migration-15.sql  # aba Anúncios: anúncios da Meta (opcional)
+   mysql -u root -p relinq_tracker_db < db/migration-16.sql  # login individual: usuários, sessões e auditoria (OBRIGATÓRIA)
    ```
    Na Hostinger (via phpMyAdmin), é o mesmo conteúdo, só sem os comandos
    `CREATE DATABASE`/`USE` — cole direto com o banco certo já selecionado.
@@ -46,18 +48,19 @@ uma nova publicação.
    cp .env.example .env.local
    ```
    Além dos dados do MySQL (`DB_HOST`, `DB_PORT`, `DB_USER`,
-   `DB_PASSWORD`, `DB_NAME`), preencha também o login do painel:
-   - `PAINEL_USER` / `PAINEL_PASSWORD` — credencial compartilhada do time
+   `DB_PASSWORD`, `DB_NAME`), preencha também:
    - `SESSION_SECRET` — uma string aleatória grande, gerada com
      `openssl rand -hex 32`
+   - `PAINEL_USER` / `PAINEL_PASSWORD` — só pro **primeiro acesso** (criar o
+     primeiro administrador num banco sem usuários; ver "Login e usuários")
 
 4. Rodar o projeto:
    ```
    npm run dev
    ```
 
-5. Acessar `http://localhost:3000` — pede login, depois abre o painel
-   principal. `/sites` cadastra LPs novas. `/visao-geral` compara todas
+5. Acessar `http://localhost:3000` — pede login (num banco novo, a tela de
+   login abre no "Primeiro acesso"), depois abre o painel principal. `/sites` cadastra LPs novas. `/visao-geral` compara todas
    as LPs lado a lado.
 
 ---
@@ -1023,9 +1026,16 @@ relinq-tracker/
   db/migration-2.sql     -> adiciona colunas de engajamento (visitor_id, dispositivo, etc.)
   db/migration-3.sql     -> adiciona a coluna "rotulo" (qual botão específico)
   lib/db.js              -> conexão com o MySQL
-  lib/auth.js             -> sessão de login (Node.js — usado pelas rotas de API)
-  lib/auth-edge.js         -> mesma verificação de sessão, versão Edge Runtime (middleware)
-  middleware.js             -> protege o painel e as APIs internas, exige login
+  lib/auth.js             -> sessões no banco, cookie e comLogin() que protege as APIs (Node.js)
+  lib/auth-edge.js         -> confere a assinatura do cookie no middleware (Edge Runtime, sem banco)
+  middleware.js             -> exige login em tudo (menos as rotas públicas) e barra ações vindas de outros sites
+  lib/senha.js               -> hash scrypt, regras de senha e senha temporária
+  lib/limiteLogin.js          -> limite de tentativas de login por e-mail e por IP
+  lib/usuarios.js              -> leitura de usuários, sessões e auditoria
+  lib/useEu.js                  -> quem está logado (menu, avatar) e destino seguro depois do login
+  lib/formatoConta.js            -> textos das telas de conta/usuários (datas, navegador, auditoria)
+  next.config.js                  -> cabeçalhos de segurança
+  db/migration-16.sql              -> tabelas "usuarios", "sessoes", "login_tentativas", "auditoria"
   components/Relogio.js      -> relógio ao vivo no cabeçalho do painel
   components/Resumo.js         -> resumo em linguagem natural (painel e relatórios)
   components/geo.js              -> nomes dos estados e cidades (sigla -> nome)
@@ -1056,9 +1066,15 @@ relinq-tracker/
   pages/api/track.js          -> recebe eventos do tracker.js e (autenticado) do GTM server-side (pública, sem login)
   pages/api/sites.js            -> cadastra/lista as LPs (protegida)
   pages/api/stats.js              -> calcula as métricas do painel (protegida)
-  pages/api/login.js                -> confere usuário/senha, grava cookie de sessão
-  pages/api/logout.js                 -> limpa o cookie de sessão
-  pages/login.js                        -> tela de login
+  pages/api/login.js                -> confere e-mail/senha (com limite de tentativas), cria a sessão
+  pages/api/logout.js                 -> encerra a sessão no banco e apaga o cookie
+  pages/api/primeiro-acesso.js         -> cria o primeiro admin (só com a tabela de usuários vazia)
+  pages/api/eu.js                       -> a própria conta: dados, sessões, trocar senha
+  pages/api/usuarios.js                  -> gestão de usuários e auditoria (só admin)
+  pages/login.js                        -> tela de login e de primeiro acesso
+  pages/conta.js                         -> Minha conta (trocar senha, onde está logado)
+  pages/usuarios.js                       -> aba Usuários (só admin)
+  styles/usuarios.module.css               -> estilos de Minha conta e Usuários
   pages/index.js                          -> painel principal (visitas, cliques, conversões, UTMs, vídeo)
   pages/sites.js                            -> tela de cadastro de LPs
   pages/visao-geral.js                        -> comparativo entre todas as LPs
@@ -1099,6 +1115,73 @@ relinq-tracker/
 ```
 
 ---
+
+## Login e usuários
+
+Cada pessoa entra com **e-mail e senha próprios** (desde a migration-16).
+Antes era um login só, dividido pelo time; agora dá pra saber quem fez o quê,
+tirar o acesso de uma pessoa sem trocar a senha de todo mundo e, na parte 2
+da aba Anúncios, deixar só quem pode mexer nas campanhas.
+
+**Papéis**
+- **Admin**: usa o painel e gerencia usuários (aba **Usuários**, no grupo
+  Operação, só aparece pra admin). Na parte 2 da aba Anúncios, é quem vai
+  poder pausar campanha e mudar orçamento.
+- **Membro**: usa o painel inteiro (inclusive cadastrar LP, configurar VSL
+  etc.), mas não vê nem mexe em usuários.
+
+**Implantação (uma vez)**
+1. Rode `db/migration-16.sql` no banco **antes** do deploy: sem as tabelas
+   ninguém entra (a tela de login avisa).
+2. Faça o deploy. Todo mundo que estava logado cai pro login (o cookie mudou).
+3. Abra `/login`: com a tabela de usuários vazia, a tela abre em **Primeiro
+   acesso**. Confirme o usuário e a senha antigos do time (`PAINEL_USER` /
+   `PAINEL_PASSWORD`, que provam que é alguém do time) e crie a sua conta de
+   admin.
+4. Em **Usuários**, cadastre cada pessoa. O sistema gera uma **senha
+   temporária**, mostrada uma vez só: passe pra pessoa por mensagem direta.
+   No primeiro login ela é obrigada a criar a senha dela (até lá, só a tela
+   Minha conta abre).
+5. Quando o time estiver cadastrado, apague `PAINEL_USER` e
+   `PAINEL_PASSWORD` da Vercel. Depois que existe um usuário eles já não
+   servem pra entrar; apagar só tira de circulação.
+6. Modo TV: crie um usuário membro só pra TV (ex.: `tv@relinq.com.br`) e
+   entre com ele na TV. A sessão dura 7 dias.
+
+**Esqueceu a senha?** Um admin clica em **Resetar senha** na aba Usuários:
+sai uma senha temporária nova, a antiga para de funcionar e a pessoa sai de
+todos os aparelhos. Não há "esqueci minha senha" por e-mail (não há serviço
+de envio configurado).
+
+**O que protege o login**
+- Senhas guardadas só como hash **scrypt** com sal próprio (`lib/senha.js`);
+  mínimo de 10 caracteres, não pode ser o e-mail nem uma senha óbvia.
+- **Limite de tentativas**: 5 senhas erradas pro mesmo e-mail em 15 min
+  bloqueiam aquele e-mail por até 15 min; 30 erradas do mesmo IP bloqueiam o
+  IP. E-mail inexistente e senha errada têm a mesma resposta e o mesmo tempo.
+- **Sessões no banco** (tabela `sessoes`): o cookie leva um token aleatório e
+  o banco guarda só o hash dele. Sair encerra a sessão de verdade; trocar a
+  senha derruba os outros aparelhos; desativar alguém derruba na hora. Em
+  Minha conta cada um vê onde está logado e pode sair dos outros aparelhos.
+- **Protegido por padrão**: o `middleware.js` exige login em tudo, menos uma
+  lista curta de rotas públicas (login, `/api/track`, `/api/lead-checkout`,
+  crons e a rota do resumo externo, cada uma com o seu segredo). Página ou API
+  nova já nasce protegida. As APIs do painel são exportadas com
+  `comLogin(handler)` (`lib/auth.js`), que confere a sessão no banco — **toda
+  API nova do painel precisa disso** (`comLogin(handler, { papel: "admin" })`
+  pra restringir a admin).
+- **Ações só de dentro do painel**: POST/PUT/PATCH/DELETE vindos de outro site
+  são recusados (checagem de origem no middleware), além do cookie
+  `SameSite=Lax`, `HttpOnly` e `Secure`.
+- **Cabeçalhos de segurança** (`next.config.js`): o painel não abre dentro de
+  iframe de outro site, HTTPS obrigatório depois da primeira visita, sem
+  "adivinhação" de tipo de arquivo.
+- **Auditoria** (tabela `auditoria`, visível em Usuários → Atividade
+  recente): logins, senhas trocadas/resetadas, usuários criados, desativados e
+  com papel mudado. As mudanças em campanha da parte 2 vão entrar aqui.
+
+Sem verificação em duas etapas por enquanto (decisão de dez/2026): dá pra
+acrescentar depois sem mudar o resto.
 
 ## Segurança e uso de dados
 

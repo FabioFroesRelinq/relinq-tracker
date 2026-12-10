@@ -1,6 +1,7 @@
 import { getPool } from "../../lib/db";
+import { comLogin } from "../../lib/auth";
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== "GET") {
     return res.status(405).json({ erro: "Método não permitido" });
   }
@@ -50,3 +51,6 @@ export default async function handler(req, res) {
     return res.status(500).json({ erro: "Erro interno ao calcular visão geral" });
   }
 }
+
+// Só com login (sessão conferida no banco, ver lib/auth.js).
+export default comLogin(handler);

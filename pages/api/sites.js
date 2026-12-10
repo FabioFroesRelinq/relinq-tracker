@@ -1,5 +1,6 @@
 import { getPool } from "../../lib/db";
 import { metaValida, gravarEsperados, lerEsperados } from "../../lib/perfil";
+import { comLogin } from "../../lib/auth";
 
 function gerarSlug(nome) {
   return nome
@@ -52,7 +53,7 @@ function camposOpcionais(corpo) {
   return campos;
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   const pool = getPool();
 
   if (req.method === "GET") {
@@ -182,3 +183,6 @@ export default async function handler(req, res) {
 
   return res.status(405).json({ erro: "Método não permitido" });
 }
+
+// Só com login (sessão conferida no banco, ver lib/auth.js).
+export default comLogin(handler);
