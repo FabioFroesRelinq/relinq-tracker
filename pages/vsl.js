@@ -16,6 +16,9 @@ import {
   tempoParaSegundos,
   BASE_MINIMA_ETAPA,
 } from "../lib/vsl";
+import Icone from "../components/Icones";
+import { useVinculo, EditorVinculo, textoVinculo, dinheiro } from "../components/CampanhasVinculadas";
+import vinc from "../styles/vinculos.module.css";
 
 const nf = new Intl.NumberFormat("pt-BR");
 const nf1 = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -404,6 +407,7 @@ export default function PaginaVsl() {
   const [todosDias, setTodosDias] = useState(false);
   const [invest, setInvest] = useState({ total: "", linhas: {} });
   const [fechadas, setFechadas] = useState({ config: true });
+  const [editandoVinculo, setEditandoVinculo] = useState(false);
 
   useEffect(
     function () {
@@ -464,6 +468,14 @@ export default function PaginaVsl() {
   var sel = dados && dados.selecionada;
   var chave = sel ? chaveInvest(sel, dataInicio, dataFim) : null;
 
+  // Campanhas da Meta vinculadas à VSL (ou à LP dela): com elas, o
+  // investimento vem sozinho da aba Anúncios em vez de ser digitado.
+  var vinculo = useVinculo(sel ? sel.site : "", sel ? sel.videoId : "", dataInicio, dataFim);
+  var vd = vinculo.dados;
+  var vinculoAtivo = !!(vd && vd.disponivel && vd.vinculo && vd.vinculo.efetivas.length && vd.metricas);
+  var podeVincular = !!(vd && vd.metaConfigurado && vd.disponivel);
+  var mVinc = vinculoAtivo ? vd.metricas : null;
+
   useEffect(
     function () {
       if (chave) setInvest(lerInvest(chave));
@@ -496,7 +508,7 @@ export default function PaginaVsl() {
   var k = dados && dados.kpis;
   var temPitch = !!(dados && dados.pitchPct != null);
   var metas = dados && dados.config ? dados.config.metas : null;
-  var investTotal = lerReais(invest.total);
+  var investTotal = mVinc ? mVinc.investimento : lerReais(invest.total);
   var diag = k ? diagnosticar(k, metas, temPitch, investTotal, dados.config.valorConversao) : null;
   var serie = function (campo) {
     return dados ? dados.diario.map(function (d) { return d[campo]; }) : [];
@@ -582,6 +594,26 @@ export default function PaginaVsl() {
               })}
             </ul>
             <div className="vsl-financeiro">
+              {mVinc ? (
+                <div className="vsl-invest">
+                  <span>Investimento na Meta no período</span>
+                  <div className={vinc.investMeta}>
+                    <strong>{dinheiro(mVinc.moeda)(mVinc.investimento)}</strong>
+                    <small title={vd.vinculo.efetivas.map(function (c) { return c.nome; }).join("\n")}>
+                      {textoVinculo(vd.vinculo, true)}
+                    </small>
+                  </div>
+                  <button
+                    type="button"
+                    className={"link-acao " + vinc.linkVincular}
+                    onClick={function () {
+                      setEditandoVinculo(true);
+                    }}
+                  >
+                    <Icone nome="lapis" tamanho={12} /> Trocar campanhas
+                  </button>
+                </div>
+              ) : (
               <label className="vsl-invest">
                 <span>Investimento em anúncio no período (R$)</span>
                 <input
@@ -604,7 +636,27 @@ export default function PaginaVsl() {
                     usar a soma da tabela por {DIMENSOES.filter(function (d) { return d.chave === dimensao; })[0].rotulo.toLowerCase()} ({fmtBRL(somaLinhas)})
                   </button>
                 )}
+                {podeVincular && (
+                  <button
+                    type="button"
+                    className={"link-acao " + vinc.linkVincular}
+                    onClick={function (e) {
+                      e.preventDefault();
+                      setEditandoVinculo(true);
+                    }}
+                  >
+                    <Icone nome="megafone" tamanho={12} /> Puxar da Meta: vincular campanhas
+                  </button>
+                )}
               </label>
+              )}
+              {mVinc && (
+                <div className="vsl-fin-item">
+                  <span>Cliques no link</span>
+                  <strong>{fmtN(mVinc.cliquesLink)}</strong>
+                  <em>CPC {dinheiro(mVinc.moeda)(mVinc.cpc)}</em>
+                </div>
+              )}
               <div className="vsl-fin-item">
                 <span>Conversões</span>
                 <strong>{fmtN(k.conversoes)}</strong>
@@ -1017,6 +1069,17 @@ export default function PaginaVsl() {
             />
           </Secao>
         </>
+      )}
+      {editandoVinculo && sel && (
+        <EditorVinculo
+          site={sel.site}
+          video={sel.videoId}
+          titulo={((dados.config && dados.config.nome) || nomeDaVsl(sel)) + " · " + (sel.siteNome || sel.site)}
+          aoFechar={function () {
+            setEditandoVinculo(false);
+          }}
+          aoSalvar={vinculo.recarregar}
+        />
       )}
     </Shell>
   );

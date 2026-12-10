@@ -19,6 +19,15 @@ import { buscarJson } from "../lib/buscarJson";
 import Ajuda from "../components/Ajuda";
 import AJUDA from "../lib/ajuda";
 import ComportamentoClarity from "../components/ComportamentoClarity";
+import { FaixaMeta } from "../components/CampanhasVinculadas";
+
+// Singular do resultado da meta da LP, pro "Custo por ..." da faixa da Meta.
+var RESULTADO_DA_META = {
+  card_criado: "card criado",
+  conversao: "conversão",
+  cadastro: "cadastro",
+  whatsapp: "WhatsApp aberto",
+};
 
 function ehClique(tipoEvento) {
   return tipoEvento.indexOf("clique_") === 0;
@@ -716,6 +725,17 @@ export default function Dashboard() {
                   rodape={kAnt && <RodapeDelta rotulo={rotuloAntes} atual={k.tempo} anterior={kAnt.tempo} formatar={fmtTempo} />}
                 />
               </div>
+
+              {siteAtual && (
+                <FaixaMeta
+                  site={siteAtual.slug}
+                  nomeLP={siteAtual.nome}
+                  inicio={dataInicio}
+                  fim={dataFim}
+                  resultados={dm && dm.contagem != null ? dm.contagem : k.conversoes}
+                  rotuloResultado={(dm && RESULTADO_DA_META[dm.meta]) || "conversão"}
+                />
+              )}
 
               <Secao
                 id="funil"
