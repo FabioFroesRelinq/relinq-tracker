@@ -179,3 +179,129 @@
 .comoMarcar code {
   font-size: 0.75rem;
 }
+
+/* --- Mudanças nas campanhas (só admin) --- */
+
+.botaoAlterar {
+  margin-left: 8px;
+  font-size: 0.75rem;
+}
+
+.modalMudanca {
+  width: 100%;
+  max-width: 460px;
+}
+
+.modalMudanca label {
+  margin-top: 4px;
+}
+
+.mudancaNome {
+  margin: -6px 0 14px;
+  color: var(--texto-medio);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.mudancaDados {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 16px;
+  margin: 0 0 12px;
+  font-size: 0.8125rem;
+}
+
+.mudancaDados dt {
+  color: var(--texto-suave);
+}
+
+.mudancaDados dd {
+  margin: 0;
+  color: var(--texto-forte);
+}
+
+.mudancaAvisos {
+  margin: 0 0 12px;
+  padding: 8px 12px 8px 28px;
+  border-radius: var(--raio-sm);
+  background: var(--alerta-suave);
+  color: var(--texto);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.mudancaBloco {
+  margin: 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--borda);
+}
+
+.modalMudanca .mudancaBloco :global(.btn) {
+  margin-top: 0;
+}
+
+.mudancaLinha {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.modalMudanca .mudancaLinha input {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+
+.modalMudanca .mudancaLinha :global(.btn) {
+  margin-top: 0;
+  flex: none;
+}
+
+.mudancaDica {
+  margin: 6px 0 0;
+  font-size: 0.75rem;
+  color: var(--texto-mudo);
+}
+
+.mudancaResumo {
+  margin: 0 0 12px;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--texto);
+}
+
+.mudancaAntesDepois {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border-radius: var(--raio-sm);
+  background: var(--fundo);
+  border: 1px solid var(--borda);
+  font-size: 0.9375rem;
+}
+
+.mudancaBotoes {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 16px;
+}
+
+.modalMudanca .mudancaBotoes :global(.btn) {
+  margin-top: 0;
+}
+
+.btnPerigo {
+  background: var(--perigo);
+}
+
+.btnPerigo:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--perigo) 85%, #000);
+}
+
+.mudancaFalhou {
+  color: var(--perigo);
+}

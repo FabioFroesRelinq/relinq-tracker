@@ -724,8 +724,9 @@ Traz do Gerenciador de Anúncios o investimento, as impressões, os cliques e os
 resultados de cada campanha, conjunto e anúncio, dia a dia, e o estado de cada
 um (no ar, pausado, em análise, reprovado) com o orçamento. Ao lado, mostra o
 que o **tracker** viu dos visitantes desses anúncios: quantos chegaram de fato
-no site, quantos converteram e quanto custou cada conversão. A integração é
-**só leitura**: o painel não pausa nem muda nada na conta.
+no site, quantos converteram e quanto custou cada conversão. A leitura usa um
+token **só de leitura**; pausar, reativar e mudar orçamento (ver "Mudando
+campanhas pelo painel", abaixo) é opcional e usa outro token.
 
 Pra funcionar:
 
@@ -766,6 +767,58 @@ Os números da Meta ("Meta conta": leads, compras, conversas) e os do tracker
 nunca vão bater exatamente: a Meta usa a janela de atribuição da conta (conta
 quem viu o anúncio e converteu dias depois), e o tracker só conta quem chegou
 pelo link e converteu dentro do período.
+
+### Mudando campanhas pelo painel (opcional)
+
+Com `META_WRITE_TOKEN` configurado, **admins** veem um botão **Alterar** em
+cada linha da tabela (campanha, conjunto ou anúncio), que permite:
+
+- **pausar** ou **reativar** (nunca exclui nem arquiva);
+- mudar o **orçamento diário** de campanhas e conjuntos que têm orçamento
+  diário próprio (orçamento total/vitalício continua só pelo Gerenciador).
+
+Proteções (todas no servidor, em `lib/metaEscrita.js`):
+
+- token separado do de leitura, com `ads_management`: sem ele, a aba
+  continua só de leitura, e revogá-lo no Business Manager desliga as mudanças
+  na hora;
+- só usuários **admin**; membros veem só o histórico;
+- só objetos das contas em `META_AD_ACCOUNT_IDS`;
+- a janela lê o estado **na Meta, na hora**, mostra o antes → depois e pede
+  confirmação; se alguém mexeu pelo Gerenciador entre abrir e confirmar, a
+  mudança é recusada e a janela mostra o estado novo;
+- orçamento: no máximo **+50% por mudança** (pra baixar não há limite) e,
+  se `META_ORCAMENTO_DIARIO_MAX` existir, nunca acima dele;
+- no máximo **20 mudanças por pessoa por hora**;
+- cada pedido é gravado na **auditoria antes** de chamar a Meta (se não der
+  pra gravar, nada muda) e completado com o resultado; depois a Meta é lida de
+  novo pra confirmar. O histórico aparece no fim da aba Anúncios ("Mudanças
+  feitas pelo painel", com quem fez e o motivo, se informado) e em Usuários →
+  Atividade recente.
+
+Pra ligar:
+
+1. No **Business Manager → Configurações do negócio → Usuários do sistema**,
+   crie um **segundo** usuário do sistema (ex.: `tracker-escrita`, função
+   Funcionário), dê a ele a função "Desenvolver app" no mesmo app e, na conta
+   de anúncios, a tarefa **Gerenciar campanhas**.
+2. Gere um token desse usuário só com **`ads_management`** (validade
+   "Nunca").
+3. Na Vercel, crie `META_WRITE_TOKEN` (marque como **Sensitive**) e,
+   opcionalmente, `META_ORCAMENTO_DIARIO_MAX` (teto do orçamento diário, na
+   moeda da conta, ex.: `500`). Faça um novo deploy.
+
+Também dá pra usar **um usuário do sistema só**: dê a ele "Gerenciar
+campanhas" e gere um token com `ads_management`. Atenção: na Meta a permissão
+fica no par usuário + app, não em cada token, então qualquer token desse
+usuário (inclusive um antigo, gerado só com `ads_read`) passa a poder mudar
+campanhas. É o que este painel usa hoje: as proteções que valem são as do
+painel (só admin, limites, auditoria). Pra desligar as mudanças sem perder a
+leitura, basta apagar `META_WRITE_TOKEN` na Vercel e fazer um novo deploy.
+
+Não precisa de migration nova: o histórico usa a tabela `auditoria`
+(migration-16).
+
 ## Resumo do dia com IA (aba "Resumo do dia")
 
 Todo dia por volta das **07:30 de Brasília** o Claude escreve o resumo do
@@ -1102,7 +1155,10 @@ relinq-tracker/
   pages/anuncios.js                                    -> tela "Anúncios": campanhas da Meta cruzadas com o tracker
   pages/api/anuncios.js                                -> lê os anúncios + visitantes e faz coleta manual (protegida)
   pages/api/anuncios-coletar.js                        -> coleta diária do cron da Vercel (pública, autenticada por CRON_SECRET)
-  lib/meta.js                                          -> chamadas à Marketing API da Meta (só leitura) e gravação
+  lib/meta.js                                          -> chamadas à Marketing API da Meta (leitura) e gravação
+  lib/metaEscrita.js                                   -> mudanças nas campanhas (pausar, reativar, orçamento) com limites e auditoria
+  pages/api/anuncios-mudar.js                          -> lê o estado na hora e faz a mudança (só admin)
+  components/MudancaAnuncio.js                         -> janela de confirmação das mudanças
   lib/anuncios.js                                      -> cruzamento anúncio x visitante pelas UTMs
   db/migration-15.sql                                  -> tabelas "meta_contas", "meta_anuncios", "meta_anuncios_diario", "meta_coletas"
   vercel.json                                          -> agenda as coletas diárias do Clarity e da Meta
@@ -1120,13 +1176,13 @@ relinq-tracker/
 
 Cada pessoa entra com **e-mail e senha próprios** (desde a migration-16).
 Antes era um login só, dividido pelo time; agora dá pra saber quem fez o quê,
-tirar o acesso de uma pessoa sem trocar a senha de todo mundo e, na parte 2
-da aba Anúncios, deixar só quem pode mexer nas campanhas.
+tirar o acesso de uma pessoa sem trocar a senha de todo mundo e deixar só
+quem pode mexer nas campanhas da aba Anúncios.
 
 **Papéis**
 - **Admin**: usa o painel e gerencia usuários (aba **Usuários**, no grupo
-  Operação, só aparece pra admin). Na parte 2 da aba Anúncios, é quem vai
-  poder pausar campanha e mudar orçamento.
+  Operação, só aparece pra admin). Na aba Anúncios, é quem pode pausar,
+  reativar e mudar orçamento (se `META_WRITE_TOKEN` estiver configurado).
 - **Membro**: usa o painel inteiro (inclusive cadastrar LP, configurar VSL
   etc.), mas não vê nem mexe em usuários.
 

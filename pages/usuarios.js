@@ -317,7 +317,7 @@ export default function Usuarios() {
               </div>
             )}
             <p className={estilos.mudo} style={{ marginBottom: 0 }}>
-              Mostra as últimas 100 ações. Na parte 2 da aba Anúncios, cada mudança em campanha também aparece aqui.
+              Mostra as últimas 100 ações, incluindo as mudanças nas campanhas feitas pela aba Anúncios.
             </p>
           </div>
         </>

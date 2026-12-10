@@ -6,9 +6,11 @@ import EstadoVazio from "../components/EstadoVazio";
 import Esqueleto from "../components/Esqueleto";
 import Ajuda from "../components/Ajuda";
 import Icone from "../components/Icones";
+import MudancaAnuncio from "../components/MudancaAnuncio";
 import { lerPeriodoInicial, salvarPeriodo } from "../lib/filtroUrl";
 import { buscarJson } from "../lib/buscarJson";
 import { haQuanto } from "../lib/clarityPainel";
+import { dataHora, descreverMudancaMeta, resultadoMudancaMeta } from "../lib/formatoConta";
 import estilos from "../styles/anuncios.module.css";
 
 // Parâmetros de URL pra colar em cada anúncio. Anúncio por ID (casa exato,
@@ -264,6 +266,7 @@ export default function Anuncios() {
   const [campanha, setCampanha] = useState("");
   const [soNoAr, setSoNoAr] = useState(false);
   const [ordem, setOrdem] = useState("gasto");
+  const [mudando, setMudando] = useState(null); // { nivel, id, nome } na janela de mudança
   const autoFeito = useRef(false);
 
   useEffect(
@@ -467,6 +470,8 @@ export default function Anuncios() {
   );
 
   var rotuloNivel = { campanha: "Campanha", conjunto: "Conjunto", anuncio: "Anúncio" }[nivel];
+  var podeMudar = !!(dados && dados.podeMudar);
+  var mudancas = (dados && dados.mudancas) || [];
 
   return (
     <Shell titulo="Anúncios" subtitulo={subtitulo} acoes={acoes} filtro={{ inicio: dataInicio, fim: dataFim }}>
@@ -532,7 +537,7 @@ export default function Anuncios() {
         <EstadoVazio
           icone="megafone"
           titulo="Conecte o Gerenciador de Anúncios da Meta"
-          texto="A conexão é só de leitura: o painel vê gasto e resultados, mas não consegue pausar nem mudar nada na conta. Pra ligar:"
+          texto="Esta conexão é só de leitura: o painel vê gasto e resultados, mas não muda nada na conta (pausar e mudar orçamento usam outro token, opcional, descrito no README). Pra ligar:"
           acao={
             <ol className={estilos.passos}>
               <li>
@@ -866,6 +871,19 @@ export default function Anuncios() {
                                     <Icone nome="externo" tamanho={12} />
                                   </a>
                                 )}
+                                {podeMudar && idLink && /^\d+$/.test(idLink) && (
+                                  <button
+                                    type="button"
+                                    className={"link-acao " + estilos.botaoAlterar}
+                                    title="Pausar, reativar ou mudar o orçamento na Meta"
+                                    aria-label={"Pausar, reativar ou mudar orçamento de " + l.nome}
+                                    onClick={function () {
+                                      setMudando({ nivel: nivel, id: idLink, nome: l.nome });
+                                    }}
+                                  >
+                                    Alterar
+                                  </button>
+                                )}
                               </span>
                             </div>
                           </div>
@@ -912,8 +930,51 @@ export default function Anuncios() {
               Investimento, impressões, cliques e "Meta conta" vêm da Meta (no fuso da conta de anúncios); visitantes e
               conversões vêm do tracker, reconhecidos pelas UTMs do link. Em campanhas e conjuntos, os visitantes incluem quem
               chegou com a UTM da campanha mas sem a do anúncio.
+              {podeMudar &&
+                " “Alterar” pausa, reativa ou muda o orçamento diário direto na Meta, depois de mostrar o antes e o depois pra você confirmar."}
+              {dados.admin &&
+                !dados.escritaConfigurada &&
+                " Pra pausar e mudar orçamento por aqui, configure META_WRITE_TOKEN no servidor (ver README)."}
             </p>
           </section>
+
+          {mudancas.length > 0 && (
+            <section className="secao">
+              <div className="secao-cabecalho">
+                <h2>
+                  Mudanças feitas pelo painel{" "}
+                  <Ajuda texto="Pausas, reativações e mudanças de orçamento feitas por esta aba, com quem fez. Mudanças feitas direto no Gerenciador de Anúncios não aparecem aqui." />
+                </h2>
+              </div>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Quando</th>
+                    <th>Quem</th>
+                    <th>O quê</th>
+                    <th>Resultado</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {mudancas.map(function (m) {
+                    return (
+                      <tr key={m.id}>
+                        <td style={{ whiteSpace: "nowrap" }} title={dataHora(m.em)}>
+                          {haQuanto(m.em)}
+                        </td>
+                        <td>{m.quem || "—"}</td>
+                        <td>
+                          {descreverMudancaMeta(m.acao, m.alvo, m)}
+                          {m.motivo && <span className="sub-linha">Motivo: {m.motivo}</span>}
+                        </td>
+                        <td className={m.ok === true ? undefined : estilos.mudancaFalhou}>{resultadoMudancaMeta(m)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </section>
+          )}
 
           {dados.naoIdentificados && dados.naoIdentificados.length > 0 && (
             <section className="secao">
@@ -974,6 +1035,20 @@ export default function Anuncios() {
             </ul>
           </details>
         </>
+      )}
+
+      {mudando && (
+        <MudancaAnuncio
+          alvo={mudando}
+          aoFechar={function () {
+            setMudando(null);
+          }}
+          aoMudar={function () {
+            setRecarregar(function (n) {
+              return n + 1;
+            });
+          }}
+        />
       )}
     </Shell>
   );
