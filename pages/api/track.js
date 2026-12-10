@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { getPool } from "../../lib/db";
 import { classificarOrigem, limparReferrer } from "../../lib/origem";
+import { corpoDoGtm, duplicaOTracker } from "../../lib/gtm";
 
 // Rate limit bem simples em memória (protege contra flood básico).
 // Em produção com mais de 1 instância rodando, trocar por Redis.
@@ -134,6 +135,41 @@ async function sitesNossos(pool) {
   return sitesCache.lista;
 }
 
+// --- Mesma pessoa no tracker.js e no GTM ---
+// O tracker.js manda, junto dos eventos, o Client ID do GA4 lido do cookie
+// _ga (ga_client_id). Guardamos o par em "visitante_ga" (migration-12) e,
+// quando um evento do GTM chega com esse Client ID no visitor_id, gravamos
+// com o visitor_id do tracker: o lead/compra entra na jornada de quem
+// visitou. Sem a migration (ou sem o par ainda), fica com o Client ID.
+function gaClientIdValido(valor) {
+  const texto = String(valor || "");
+  return texto.length <= 64 && /^\d+\.\d+$/.test(texto) ? texto : null;
+}
+
+async function guardarVinculoGa(pool, gaClientId, visitorId) {
+  try {
+    await pool.query(
+      `INSERT INTO visitante_ga (ga_client_id, visitor_id) VALUES (?, ?)
+       ON DUPLICATE KEY UPDATE visitor_id = VALUES(visitor_id), atualizado_em = CURRENT_TIMESTAMP`,
+      [gaClientId, visitorId]
+    );
+  } catch (erro) {
+    if (!erro || erro.code !== "ER_NO_SUCH_TABLE") console.error("Erro ao gravar vínculo GA:", erro);
+  }
+}
+
+async function visitorDoGa(pool, gaClientId) {
+  try {
+    const [linhas] = await pool.query(
+      "SELECT visitor_id FROM visitante_ga WHERE ga_client_id = ? LIMIT 1",
+      [gaClientId]
+    );
+    return linhas.length ? linhas[0].visitor_id : null;
+  } catch (erro) {
+    return null; // tabela ainda não existe (migration-12): segue com o Client ID
+  }
+}
+
 function textoCurto(valor, max) {
   if (valor === undefined || valor === null || valor === "") return null;
   return String(valor).slice(0, max);
@@ -197,7 +233,9 @@ export default async function handler(req, res) {
     click_id,
     app_navegador,  // navegador interno de app: instagram, facebook, tiktok...
     origem_site,    // slug do site nosso que mandou a pessoa (?relinq_origem=)
-  } = req.body || {};
+    evento_ga4,     // só no GTM: nome original do evento GA4, antes da tradução (ver lib/gtm.js)
+    ga_client_id,   // só no tracker.js: Client ID do GA4 (cookie _ga), pra ligar com os eventos do GTM
+  } = vemDoGtm ? corpoDoGtm(req.body) : req.body || {};
 
   if (!site || !evento) {
     return res.status(400).json({ erro: "Campos 'site' e 'evento' são obrigatórios" });
@@ -218,9 +256,18 @@ export default async function handler(req, res) {
     // assim, esquecer de configurar a variável nunca vira "aceita tudo"
     // por padrão.
     const siteOk = sitesPermitidos.includes(String(site).toLowerCase());
-    const eventoOk = eventosPermitidos.includes(String(evento).toLowerCase());
+    // A allowlist usa o nome ORIGINAL do GA4 (ex: "page_view"), que é o
+    // que se vê no GTM; a tradução pro nome do painel vem depois.
+    const eventoOk = eventosPermitidos.includes(String(evento_ga4).toLowerCase());
 
     if (!siteOk || !eventoOk) {
+      return res.status(204).end();
+    }
+
+    // O tracker.js também roda nesses sites e já mede a navegação (visita,
+    // rolagem, cliques...): o mesmo evento vindo do GTM seria contado duas
+    // vezes. Mesmo que alguém ponha "page_view" na allowlist, não entra.
+    if (duplicaOTracker(evento_ga4, evento)) {
       return res.status(204).end();
     }
   }
@@ -239,6 +286,13 @@ export default async function handler(req, res) {
 
     const siteId = siteRows[0].id;
 
+    let visitorFinal = visitor_id || null;
+    if (vemDoGtm && gaClientIdValido(visitor_id)) {
+      visitorFinal = (await visitorDoGa(pool, visitor_id)) || visitorFinal;
+    } else if (!vemDoGtm && visitor_id && gaClientIdValido(ga_client_id)) {
+      await guardarVinculoGa(pool, gaClientIdValido(ga_client_id), String(visitor_id).slice(0, 64));
+    }
+
     const linha = {
       site_id: siteId,
       tipo_evento: evento,
@@ -246,7 +300,7 @@ export default async function handler(req, res) {
       pagina: pagina || null,
       video_id: video_id || null,
       valor: valor === undefined || valor === null ? null : Number(valor),
-      visitor_id: visitor_id || null,
+      visitor_id: visitorFinal,
       dispositivo: dispositivo || null,
       utm_source: utm_source || null,
       utm_medium: utm_medium || null,
@@ -267,7 +321,9 @@ export default async function handler(req, res) {
     // Origem: só na visita, e só quando veio alguma pista (o tracker.js sempre
     // manda o host; uma "visita" disparada à mão sem nada fica em branco).
     const temPistaDeOrigem = host || referrer || utm_source || click_id_tipo || origem_site || app_navegador;
-    if (!vemDoGtm && evento === "visita" && temPistaDeOrigem && temTodas(opcionais, COLUNAS_ORIGEM)) {
+    // Vale também pro GTM: lib/gtm.js já tirou host, UTMs, ID de clique e app
+    // da URL e do user-agent, e o referrer vem do {{Page Referrer}} da tag.
+    if (evento === "visita" && temPistaDeOrigem && temTodas(opcionais, COLUNAS_ORIGEM)) {
       const referrerLimpo = limparReferrer(referrer);
       const origem = classificarOrigem(
         {
@@ -298,12 +354,12 @@ export default async function handler(req, res) {
     // seleção, preço/duração, horário por dia da semana etc.) — guardado à
     // parte, sem afetar a contagem do funil acima. Precisa de visitor_id pra
     // ser possível cruzar com a jornada/funil depois.
-    if (respostas && visitor_id) {
+    if (respostas && visitorFinal) {
       try {
         await pool.query(
           `INSERT INTO onboarding_respostas (visitor_id, site_id, passo, respostas_json)
            VALUES (?, ?, ?, ?)`,
-          [visitor_id, siteId, evento, JSON.stringify(respostas)]
+          [visitorFinal, siteId, evento, JSON.stringify(respostas)]
         );
       } catch (erroRespostas) {
         // Tabela ainda não existe (migration-8 não rodou) -> não falha o
