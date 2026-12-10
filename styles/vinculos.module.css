@@ -1,0 +1,190 @@
+/* Campanhas da Meta vinculadas a LP/VSL (components/CampanhasVinculadas.js). */
+
+.modal {
+  width: 100%;
+  max-width: 520px;
+}
+
+.sub {
+  margin: -6px 0 12px;
+  color: var(--texto-medio);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.dica {
+  margin: 0 0 12px;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--texto-mudo);
+}
+
+.busca {
+  margin-bottom: 8px;
+}
+
+.lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 320px;
+  overflow-y: auto;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-sm);
+}
+
+.lista li + li {
+  border-top: 1px solid var(--borda);
+}
+
+.modal .item {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 0;
+  padding: 9px 12px;
+  cursor: pointer;
+  font-weight: 400;
+}
+
+.item:hover {
+  background: var(--superficie-2);
+}
+
+.modal .item input[type="checkbox"] {
+  margin-top: 2px;
+  flex: none;
+}
+
+.itemTexto {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.itemNome {
+  color: var(--texto-forte);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.itemSub {
+  color: var(--texto-mudo);
+  font-size: 0.75rem;
+}
+
+.botoes {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 16px;
+}
+
+.modal .botoes :global(.btn) {
+  margin-top: 0;
+}
+
+/* Painel por LP: convite pra vincular */
+.convite {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  margin-bottom: 20px;
+  border: 1px dashed var(--borda-forte);
+  border-radius: var(--raio);
+  color: var(--texto-medio);
+  font-size: 0.8125rem;
+}
+
+.convite > span {
+  flex: 1 1 280px;
+}
+
+/* Painel por LP: faixa com os números */
+.faixa {
+  padding-top: 14px;
+}
+
+.faixaTopo {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.faixaTopo h2 {
+  margin: 0;
+}
+
+.campanhas {
+  color: var(--texto-medio);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.editar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  font-size: 0.75rem;
+}
+
+.numeros {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+}
+
+.numeros > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.numeros span {
+  font-size: 0.75rem;
+  color: var(--texto-suave);
+}
+
+.numeros strong {
+  font-size: 1.25rem;
+  color: var(--texto-forte);
+  font-variant-numeric: tabular-nums;
+}
+
+.numeros em {
+  font-style: normal;
+  font-size: 0.75rem;
+  color: var(--texto-mudo);
+}
+
+/* VSL: investimento vindo da Meta */
+.investMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.investMeta strong {
+  font-size: 1.125rem;
+  color: var(--texto-forte);
+}
+
+.investMeta small {
+  font-size: 0.75rem;
+  color: var(--texto-mudo);
+  overflow-wrap: anywhere;
+}
+
+.linkVincular {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.75rem;
+  margin-top: 4px;
+  align-self: flex-start;
+}

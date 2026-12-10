@@ -39,6 +39,7 @@ uma nova publicação.
    mysql -u root -p relinq_tracker_db < db/migration-14.sql  # Painel por LP: resumo diário escrito pelo Claude (opcional)
    mysql -u root -p relinq_tracker_db < db/migration-15.sql  # aba Anúncios: anúncios da Meta (opcional)
    mysql -u root -p relinq_tracker_db < db/migration-16.sql  # login individual: usuários, sessões e auditoria (OBRIGATÓRIA)
+   mysql -u root -p relinq_tracker_db < db/migration-17.sql  # campanhas da Meta vinculadas a LPs e VSLs (opcional)
    ```
    Na Hostinger (via phpMyAdmin), é o mesmo conteúdo, só sem os comandos
    `CREATE DATABASE`/`USE` — cole direto com o banco certo já selecionado.
@@ -776,6 +777,23 @@ nunca vão bater exatamente: a Meta usa a janela de atribuição da conta (conta
 quem viu o anúncio e converteu dias depois), e o tracker só conta quem chegou
 pelo link e converteu dentro do período.
 
+### Campanhas vinculadas a LPs e VSLs
+
+Rode `db/migration-17.sql` no banco. Depois disso:
+
+- **Painel por LP**: a faixa "Anúncios da Meta" (abaixo dos cartões) tem
+  **Vincular campanhas**. Com campanhas vinculadas, mostra o investimento, os
+  cliques no link, o CPC e o custo por resultado da meta da LP no período.
+- **VSL**: no lugar do investimento digitado aparece **Puxar da Meta:
+  vincular campanhas**. Com o vínculo, o investimento vem sozinho e daí saem
+  custo por conversão, ROAS e resultado. Uma VSL sem campanhas próprias usa
+  as da LP dela.
+
+Os números vêm das tabelas da aba Anúncios (por isso só dá pra vincular
+campanhas que a aba já coletou) e o funil continua contando todos os
+visitantes da LP/VSL. Qualquer pessoa logada pode vincular; cada troca vai
+pra auditoria.
+
 ### Mudando campanhas pelo painel (opcional)
 
 Com `META_WRITE_TOKEN` configurado, **admins** veem um botão **Alterar** em
@@ -1167,6 +1185,10 @@ relinq-tracker/
   lib/metaEscrita.js                                   -> mudanças nas campanhas (pausar, reativar, orçamento) com limites e auditoria
   pages/api/anuncios-mudar.js                          -> lê o estado na hora e faz a mudança (só admin)
   components/MudancaAnuncio.js                         -> janela de confirmação das mudanças
+  lib/vinculos.js                                      -> campanhas da Meta vinculadas a LP/VSL e os números delas no período
+  pages/api/campanhas-vinculadas.js                    -> lê e troca o vínculo (protegida)
+  components/CampanhasVinculadas.js                    -> janela de escolher campanhas e faixa "Anúncios da Meta" do Painel por LP
+  db/migration-17.sql                                  -> tabela "campanhas_vinculadas"
   lib/anuncios.js                                      -> cruzamento anúncio x visitante pelas UTMs
   db/migration-15.sql                                  -> tabelas "meta_contas", "meta_anuncios", "meta_anuncios_diario", "meta_coletas"
   vercel.json                                          -> agenda as coletas diárias do Clarity e da Meta
