@@ -150,6 +150,8 @@ function kpisDe(s) {
     leads: somarPorTipo(s.totaisPorTipo, "lead_capturado"),
     cards: somarPorTipo(s.totaisPorTipo, "card_criado"),
     taxaCards: visitantes > 0 ? ((s.engajamento.visitantesComCard || 0) / visitantes) * 100 : 0,
+    cadastros: s.engajamento.visitantesComCadastro || 0,
+    taxaCadastro: visitantes > 0 ? ((s.engajamento.visitantesComCadastro || 0) / visitantes) * 100 : 0,
     taxaConversao: visitas > 0 ? (conversoes / visitas) * 100 : 0,
     taxaRejeicao: s.engajamento.taxaRejeicao,
     tempo: s.engajamento.tempoMedioSegundos,
@@ -657,7 +659,8 @@ export default function Dashboard() {
                     rodape={kAnt && <RodapeDelta rotulo={rotuloAntes} atual={k.conversoes} anterior={kAnt.conversoes} formatar={fmtN} />}
                   />
                 )}
-                {k.quizzes > 0 && (
+                {/* Com a meta de cadastro, os quizzes finalizados já são os cards da meta. */}
+                {metaKey !== "cadastro" && k.quizzes > 0 && (
                   <CartaoKpi
                     rotulo="Quizzes finalizados"
                     valor={fmtN(k.quizzes)}
@@ -1876,6 +1879,7 @@ function Funil({ funil, meta }) {
     // Com meta, a etapa da meta aparece sempre (mesmo zerada); sem meta, só quando existe.
     if (meta === "card_criado" || funil.comCard > 0) etapas.push({ nome: "Criaram um card", n: funil.comCard, cor: "#34a99a" });
     if (meta === "conversao" || funil.comConversao > 0) etapas.push({ nome: "Converteram", n: funil.comConversao, cor: "#3fb67b" });
+    if (meta === "cadastro") etapas.push({ nome: "Concluíram o cadastro", n: funil.comCadastro || 0, cor: "#3fb67b" });
   }
 
   return (
