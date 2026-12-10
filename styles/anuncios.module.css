@@ -182,9 +182,53 @@
 
 /* --- Mudanças nas campanhas (só admin) --- */
 
-.botaoAlterar {
-  margin-left: 8px;
+/* Botões de ação de cada linha: Pausar / Reativar / orçamento */
+.acoesLinha {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.acao {
+  font-family: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--borda-forte);
+  background: var(--superficie);
+  color: var(--texto-forte);
   font-size: 0.75rem;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: var(--sombra-controle);
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+
+.acao:hover {
+  background: var(--superficie-2);
+  border-color: color-mix(in srgb, var(--primaria) 45%, var(--borda-forte));
+  color: var(--primaria-texto);
+}
+
+.acao:focus-visible {
+  outline: 2px solid var(--primaria);
+  outline-offset: 1px;
+}
+
+.acaoReativar {
+  border-color: color-mix(in srgb, var(--sucesso) 45%, var(--borda-forte));
+  color: var(--sucesso);
+}
+
+.acaoReativar:hover {
+  background: var(--sucesso-suave);
+  border-color: var(--sucesso);
+  color: var(--sucesso);
 }
 
 .modalMudanca {
@@ -304,4 +348,29 @@
 
 .mudancaFalhou {
   color: var(--perigo);
+}
+
+.pausadas summary {
+  cursor: pointer;
+  font-size: 0.9375rem;
+  font-weight: 650;
+  color: var(--texto-forte);
+}
+
+.pausadas[open] summary {
+  margin-bottom: 12px;
+}
+
+.buscaPausadas {
+  font-family: inherit;
+  font-size: 0.8125rem;
+  height: 32px;
+  width: 100%;
+  max-width: 320px;
+  margin-bottom: 8px;
+  padding: 0 10px;
+  border-radius: var(--raio-sm);
+  border: 1px solid var(--borda-forte);
+  background: var(--superficie);
+  color: var(--texto);
 }

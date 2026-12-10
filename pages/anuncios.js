@@ -6,7 +6,8 @@ import EstadoVazio from "../components/EstadoVazio";
 import Esqueleto from "../components/Esqueleto";
 import Ajuda from "../components/Ajuda";
 import Icone from "../components/Icones";
-import MudancaAnuncio from "../components/MudancaAnuncio";
+import MudancaAnuncio, { AcoesLinha } from "../components/MudancaAnuncio";
+import CampanhasPausadas from "../components/CampanhasPausadas";
 import { lerPeriodoInicial, salvarPeriodo } from "../lib/filtroUrl";
 import { buscarJson } from "../lib/buscarJson";
 import { haQuanto } from "../lib/clarityPainel";
@@ -808,6 +809,8 @@ export default function Anuncios() {
                   {linhas.map(function (l) {
                     var orc = nivel !== "anuncio" ? textoOrcamento(l, brl) : null;
                     var idLink = nivel === "campanha" ? l.campanhaId : l.chave;
+                    // Orçamento diário deste nível vira botão de editar (pra admin com escrita).
+                    var orcEditavel = podeMudar && nivel !== "anuncio" && l.orcDiario ? brl(l.orcDiario) + "/dia" : null;
                     return (
                       <tr key={l.chave}>
                         <td className={estilos.celulaNome}>
@@ -839,7 +842,7 @@ export default function Anuncios() {
                                 {nivel === "conjunto" && l.campanhaNome && (
                                   <span className={estilos.caminho}> {l.campanhaNome}</span>
                                 )}
-                                {orc && <span className={estilos.caminho}> · {orc}</span>}
+                                {orc && !orcEditavel && <span className={estilos.caminho}> · {orc}</span>}
                                 {nivel !== "anuncio" && (
                                   <span className={estilos.caminho}>
                                     {" "}
@@ -871,20 +874,17 @@ export default function Anuncios() {
                                     <Icone nome="externo" tamanho={12} />
                                   </a>
                                 )}
-                                {podeMudar && idLink && /^\d+$/.test(idLink) && (
-                                  <button
-                                    type="button"
-                                    className={"link-acao " + estilos.botaoAlterar}
-                                    title="Pausar, reativar ou mudar o orçamento na Meta"
-                                    aria-label={"Pausar, reativar ou mudar orçamento de " + l.nome}
-                                    onClick={function () {
-                                      setMudando({ nivel: nivel, id: idLink, nome: l.nome });
-                                    }}
-                                  >
-                                    Alterar
-                                  </button>
-                                )}
                               </span>
+                              {podeMudar && (
+                                <AcoesLinha
+                                  nivel={nivel}
+                                  id={idLink}
+                                  nome={l.nome}
+                                  status={l.status}
+                                  orcTexto={orcEditavel}
+                                  aoAbrir={setMudando}
+                                />
+                              )}
                             </div>
                           </div>
                         </td>
@@ -931,12 +931,14 @@ export default function Anuncios() {
               conversões vêm do tracker, reconhecidos pelas UTMs do link. Em campanhas e conjuntos, os visitantes incluem quem
               chegou com a UTM da campanha mas sem a do anúncio.
               {podeMudar &&
-                " “Alterar” pausa, reativa ou muda o orçamento diário direto na Meta, depois de mostrar o antes e o depois pra você confirmar."}
+                " Os botões Pausar, Reativar e de orçamento mudam direto na Meta, depois de mostrar o antes e o depois pra você confirmar."}
               {dados.admin &&
                 !dados.escritaConfigurada &&
                 " Pra pausar e mudar orçamento por aqui, configure META_WRITE_TOKEN no servidor (ver README)."}
             </p>
           </section>
+
+          {podeMudar && <CampanhasPausadas versao={recarregar} aoAlterar={setMudando} />}
 
           {mudancas.length > 0 && (
             <section className="secao">

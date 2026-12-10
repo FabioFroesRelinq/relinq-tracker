@@ -3,7 +3,8 @@
 // um orçamento diário novo, mostra o antes → depois pra confirmar e só então
 // envia. As regras de verdade (limites, conferência, auditoria) ficam no
 // servidor, em lib/metaEscrita.js.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import Icone from "./Icones";
 import { buscarJson } from "../lib/buscarJson";
 import estilos from "../styles/anuncios.module.css";
 
@@ -53,6 +54,48 @@ function lerValor(texto) {
   return isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
 }
 
+// Botões de ação de uma linha (tabela da aba e lista de pausadas).
+// status: o status que a linha mostra (efetivo); orcTexto: "R$ 150,00/dia"
+// quando o orçamento diário é deste nível. aoAbrir({ ...alvo, intencao }).
+export function AcoesLinha({ nivel, id, nome, status, orcTexto, aoAbrir }) {
+  if (!id || !/^\d+$/.test(String(id))) return null;
+  function abrir(intencao) {
+    return function () {
+      aoAbrir({ nivel: nivel, id: String(id), nome: nome, intencao: intencao });
+    };
+  }
+  var nomeNivel = NOME_NIVEL[nivel];
+  return (
+    <span className={estilos.acoesLinha}>
+      {status === "ACTIVE" && (
+        <button type="button" className={estilos.acao} onClick={abrir("pausar")} title={"Pausar " + nomeNivel + " na Meta"}>
+          <Icone nome="pausa" tamanho={12} /> Pausar
+        </button>
+      )}
+      {status === "PAUSED" && (
+        <button
+          type="button"
+          className={estilos.acao + " " + estilos.acaoReativar}
+          onClick={abrir("reativar")}
+          title={"Reativar " + nomeNivel + " na Meta"}
+        >
+          <Icone nome="play" tamanho={12} /> Reativar
+        </button>
+      )}
+      {orcTexto && (
+        <button type="button" className={estilos.acao} onClick={abrir("orcamento")} title="Mudar o orçamento diário na Meta">
+          <Icone nome="lapis" tamanho={12} /> {orcTexto}
+        </button>
+      )}
+      {status !== "ACTIVE" && status !== "PAUSED" && !orcTexto && (
+        <button type="button" className={estilos.acao} onClick={abrir(null)} title={"Ver o estado na Meta e mudar"}>
+          <Icone nome="lapis" tamanho={12} /> Alterar
+        </button>
+      )}
+    </span>
+  );
+}
+
 export default function MudancaAnuncio({ alvo, aoFechar, aoMudar }) {
   const [objeto, setObjeto] = useState(null);
   const [erro, setErro] = useState("");
@@ -62,6 +105,22 @@ export default function MudancaAnuncio({ alvo, aoFechar, aoMudar }) {
   const [motivo, setMotivo] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [resultado, setResultado] = useState(null);
+  const campoOrc = useRef(null);
+  const intencaoUsada = useRef(false);
+
+  // Abriu por "Pausar"/"Reativar": se a Meta confirma o estado esperado, vai
+  // direto pra confirmação (o antes → depois continua vindo da leitura de agora).
+  // Abriu pelo orçamento: foca o campo.
+  useEffect(
+    function () {
+      if (!objeto || intencaoUsada.current) return;
+      intencaoUsada.current = true;
+      if (alvo.intencao === "pausar" && objeto.status === "ACTIVE") revisar("pausar");
+      else if (alvo.intencao === "reativar" && objeto.status === "PAUSED") revisar("reativar");
+      else if (alvo.intencao === "orcamento" && campoOrc.current) campoOrc.current.focus();
+    },
+    [objeto]
+  );
 
   useEffect(
     function () {
@@ -263,6 +322,7 @@ export default function MudancaAnuncio({ alvo, aoFechar, aoMudar }) {
                 <div className={estilos.mudancaLinha}>
                   <input
                     id="orc-novo"
+                    ref={campoOrc}
                     inputMode="decimal"
                     autoComplete="off"
                     placeholder={String(objeto.orcDiario).replace(".", ",")}
