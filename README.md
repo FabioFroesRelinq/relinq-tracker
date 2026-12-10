@@ -746,6 +746,14 @@ dias. Coletas acontecem pelo cron diário (06:00 de Brasília, `vercel.json`),
 pelo botão **Atualizar agora** e sozinhas quando alguém abre a aba e os números
 têm mais de 1h (no máximo uma a cada 3 minutos).
 
+Enquanto a aba está aberta (e visível) num período que inclui hoje, ela também
+faz uma **atualização rápida a cada 2 minutos**: busca só ontem e hoje na Meta
+(3 a 4 chamadas) e relê os visitantes do tracker. Várias abas abertas não
+multiplicam as chamadas (intervalo mínimo e trava no banco valem pro painel
+todo). Mesmo assim, a Meta conta os **cliques com algumas horas de atraso**
+(o gasto chega quase na hora): no dia corrente é normal ter mais visitantes
+que cliques, e a aba avisa em vez de mostrar "Chegaram" acima de 100%.
+
 ### Marcando os anúncios (UTMs)
 
 Pro tracker saber de qual anúncio cada visitante veio, cole em **Rastreamento →
