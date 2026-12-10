@@ -1323,8 +1323,72 @@
       return /^gtm\.|^optimize\.|^page_view$/i.test(nomeEvento);
     }
 
+    // --- Funil da InLead (data-inlead="on" no <script>) ---
+    // A InLead empurra {event: "StepView", stepIndex, stepName, ...} a cada
+    // etapa aberta. Em vez da cópia genérica ("quiz_stepview" pra todas, sem
+    // dizer qual etapa), cada etapa vira uma linha do funil da aba Onboarding,
+    // no mesmo formato do onboarding do app:
+    //   - "tela_onboarding" (rotulo = evento da etapa, valor = sequência) a
+    //     cada etapa aberta: diz quantos chegaram e onde cada um parou;
+    //   - "onboard_NN_nome_da_etapa" quando a pessoa AVANÇA pra uma etapa
+    //     seguinte: marca a anterior como concluída (valor = segundos nela).
+    // O lead (conclusão) NÃO sai daqui: vem do "generate_lead" do GTM, o
+    // mesmo que vai pra Meta, traduzido pra "quiz_finalizado" no servidor.
+    // Nada do "content" (respostas, e-mail, telefone) é lido.
+    // Com o modo ligado, o resto do dataLayer não é copiado.
+    var modoInlead = /^(on|true|1)$/i.test(scriptTag.getAttribute("data-inlead") || "");
+    var etapaAtual = null; // { indice, evento, desde }
+    var etapasConcluidas = {};
+    var CHAVE_SEQ_INLEAD = "relinq_inlead_seq";
+
+    function sequenciaInlead() {
+      var ultima = 0;
+      try {
+        ultima = parseInt(localStorage.getItem(CHAVE_SEQ_INLEAD), 10) || 0;
+      } catch (e) {}
+      var seq = Math.max(ultima + 1, Math.floor(Date.now() / 1000));
+      try {
+        localStorage.setItem(CHAVE_SEQ_INLEAD, String(seq));
+      } catch (e) {}
+      return seq;
+    }
+
+    // "Qual o tamanho do seu time?" na etapa 3 -> "onboard_03_qual_o_tamanho_do_seu_time"
+    // (cabe nos 50 caracteres da coluna tipo_evento).
+    function eventoDaEtapa(indice, nome) {
+      var numero = (indice < 10 ? "0" : "") + indice;
+      var texto = String(nome || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "_")
+        .replace(/^_+|_+$/g, "");
+      // Corta na última palavra inteira que cabe.
+      if (texto.length > 38) texto = texto.slice(0, 39).replace(/_[^_]*$/, "");
+      return "onboard_" + numero + (texto ? "_" + texto : "");
+    }
+
+    function processarInlead(item) {
+      if (item.event !== "StepView") return;
+      var indice = parseInt(item.stepIndex, 10);
+      if (!indice || indice < 1) return;
+      var evento = eventoDaEtapa(indice, item.stepName);
+      if (etapaAtual && etapaAtual.evento === evento) return; // mesma etapa de novo
+
+      // Avançou: a etapa anterior foi concluída (uma vez só por página).
+      if (etapaAtual && indice > etapaAtual.indice && !etapasConcluidas[etapaAtual.evento]) {
+        etapasConcluidas[etapaAtual.evento] = true;
+        var segundos = Math.min(3600, Math.round((Date.now() - etapaAtual.desde) / 1000));
+        enviarPayload(montarPayload(etapaAtual.evento, { valor: segundos }));
+      }
+
+      etapaAtual = { indice: indice, evento: evento, desde: Date.now() };
+      enviarPayload(montarPayload("tela_onboarding", { rotulo: evento, valor: sequenciaInlead() }));
+    }
+
     function processar(item) {
       if (!item || typeof item !== "object" || Array.isArray(item)) return;
+      if (modoInlead) return processarInlead(item);
       var nomeEvento = item.event;
       if (!nomeEvento || ignoravel(String(nomeEvento))) return;
 
