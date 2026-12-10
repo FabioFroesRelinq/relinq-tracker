@@ -268,6 +268,15 @@ export default async function handler(req, res) {
       filtroData
     );
 
+    // --- Visitantes que concluíram o cadastro (meta "cadastro") ---
+    // "quiz_finalizado" é o fim do fluxo de cadastro/onboarding.
+    const [[{ visitantesComCadastro }]] = await pool.query(
+      `SELECT COUNT(DISTINCT visitor_id) AS visitantesComCadastro
+       FROM events
+       WHERE ${condSite}criado_em BETWEEN ? AND ? AND tipo_evento = 'quiz_finalizado' AND visitor_id IS NOT NULL`,
+      filtroData
+    );
+
     // --- Funil: quantos visitantes únicos chegaram em cada etapa ---
     const [[{ visitantesComClique }]] = await pool.query(
       `SELECT COUNT(DISTINCT visitor_id) AS visitantesComClique
@@ -315,6 +324,7 @@ export default async function handler(req, res) {
               SUM(tipo_evento = 'card_criado') AS cards,
               SUM(tipo_evento = 'lead_capturado') AS leads,
               SUM(tipo_evento = 'quiz_finalizado') AS quizzes,
+              COUNT(DISTINCT CASE WHEN tipo_evento = 'quiz_finalizado' THEN visitor_id END) AS cadastros,
               SUM(tipo_evento = 'clique_whatsapp') AS wa_cliques,
               SUM(tipo_evento = 'whatsapp_aberto') AS wa_abertos
        FROM events
@@ -333,6 +343,7 @@ export default async function handler(req, res) {
         cards: Number(l.cards) || 0,
         leads: Number(l.leads) || 0,
         quizzes: Number(l.quizzes) || 0,
+        cadastros: Number(l.cadastros) || 0,
         whatsappCliques: Number(l.wa_cliques) || 0,
         whatsappAbertos: Number(l.wa_abertos) || 0,
       };
@@ -514,6 +525,7 @@ export default async function handler(req, res) {
         comClique: Number(visitantesComClique),
         comCard: Number(visitantesComCard),
         comConversao: Number(visitantesComConversao),
+        comCadastro: Number(visitantesComCadastro),
         comCliqueWhatsapp: Number(waClicaram.clicaram) || 0,
         whatsappVerificados: Number(waVerif.verificados) || 0,
         whatsappAbriram: Number(waVerif.abriram) || 0,
@@ -521,6 +533,7 @@ export default async function handler(req, res) {
       engajamento: {
         visitantesUnicos: Number(visitantesUnicos),
         visitantesComCard: Number(visitantesComCard),
+        visitantesComCadastro: Number(visitantesComCadastro),
         taxaRejeicao,
         tempoMedioSegundos: tempoMedioSegundos ? Math.round(tempoMedioSegundos) : null,
         porDispositivo,

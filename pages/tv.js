@@ -83,6 +83,8 @@ function kpisTV(s) {
       s.funil && s.funil.whatsappVerificados > 0 ? (s.funil.whatsappAbriram / s.funil.whatsappVerificados) * 100 : null,
     cards: total(s, "card_criado"),
     taxaCards: visitantes > 0 ? ((s.engajamento.visitantesComCard || 0) / visitantes) * 100 : 0,
+    cadastros: s.engajamento.visitantesComCadastro || 0,
+    taxaCadastro: visitantes > 0 ? ((s.engajamento.visitantesComCadastro || 0) / visitantes) * 100 : 0,
     taxaConversao: visitas > 0 ? (conversoes / visitas) * 100 : 0,
   };
 }

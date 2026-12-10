@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { getPool } from "../../lib/db";
-import { classificarOrigem, limparReferrer, hostDoDominio, normalizarHost } from "../../lib/origem";
+import { classificarOrigem, limparReferrer, hostsDoDominio, normalizarHost } from "../../lib/origem";
 import { corpoDoGtm, duplicaOTracker } from "../../lib/gtm";
 
 // Rate limit bem simples em memória (protege contra flood básico).
@@ -178,7 +178,7 @@ async function visitorDoGa(pool, gaClientId) {
 function siteDoHost(lista, host) {
   const alvo = normalizarHost(host);
   if (!alvo) return null;
-  const achado = lista.find((s) => s.dominio && hostDoDominio(s.dominio) === alvo);
+  const achado = lista.find((s) => s.dominio && hostsDoDominio(s.dominio).includes(alvo));
   return achado ? achado.slug : null;
 }
 

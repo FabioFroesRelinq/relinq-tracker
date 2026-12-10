@@ -36,6 +36,7 @@ uma nova publicação.
    mysql -u root -p relinq_tracker_db < db/migration-11.sql  # aba Clarity: coletas da API do Microsoft Clarity (opcional)
    mysql -u root -p relinq_tracker_db < db/migration-12.sql  # liga o visitante do tracker ao do GTM (opcional, só pra sites com GTM)
    mysql -u root -p relinq_tracker_db < db/migration-13.sql  # aba VSL: pitch, valor da conversão e metas de cada VSL (opcional)
+   mysql -u root -p relinq_tracker_db < db/migration-14.sql  # Painel por LP: resumo diário escrito pelo Claude (opcional)
    ```
    Na Hostinger (via phpMyAdmin), é o mesmo conteúdo, só sem os comandos
    `CREATE DATABASE`/`USE` — cole direto com o banco certo já selecionado.
@@ -64,7 +65,10 @@ uma nova publicação.
 ## Como adicionar uma LP nova
 
 1. No painel, vá em **"+ Cadastrar LP"** e registre o nome (e domínio,
-   opcional). Isso gera um `slug` único (ex: `relinq-beauty`).
+   opcional). Isso gera um `slug` único (ex: `relinq-beauty`). Se a mesma LP
+   roda em mais de um endereço, ponha todos no campo **Domínio**, separados
+   por vírgula (ex: `app.relinqbeauty.com.br, app.relinq.com.br`): vale pro
+   Clarity, pra origem das visitas e pros eventos do GTM.
 
 2. Cole essa única linha antes do `</body>` da LP:
    ```html
@@ -301,34 +305,30 @@ primeiro, 50 por vez ("Carregar mais"), com um filtro por nome, celular ou
 e-mail e, em cada linha, o plano (Free/pago, quando a pessoa finalizou) e o
 link pra jornada completa.
 
-### Telas que o app não reporta e o desfecho do plano
+### Telas do fluxo e o desfecho (dez/2026)
 
-O app dispara um `onboard_*` ao concluir cada tela, mas deixa de fora
-identificação, modo de trabalho e contatos, e a tela de planos termina só com
-`quiz_finalizado` (sem dizer qual plano nem se pagou). Pro funil ir até o fim,
-o `tracker.js` lê o **rascunho que o próprio app guarda no navegador**
-(`localStorage` `relinq:onboarding:draft`: tela atual, plano, ciclo, equipe) —
-só leitura; se o rascunho sumir ou mudar de formato, essas telas só deixam de
-aparecer, nada quebra:
+O fluxo atual tem 8 telas: boas-vindas, área de atuação, objetivos, como
+conheceu, serviços e preços, negócio e horários, criação da conta (quem já tem
+conta pula) e montagem da agenda. O app dispara sozinho o `onboard_*` de
+**todas** elas (`onboard_boas_vindas`, `onboard_area_atuacao`,
+`onboard_objetivos`, `onboard_como_conheceu`, `onboard_precos_duracao`,
+`onboard_resultado`, `onboard_conta`, `onboard_montagem`) e termina com
+`quiz_finalizado` — que é a **conclusão do cadastro** (meta "Conclusão de
+cadastro" da LP). A escolha do plano saiu do onboarding: quem chegou do site
+com um plano escolhido é mandado pro `/payment` depois do fim.
 
-- **`onboard_identificacao`, `onboard_modo_trabalho`, `onboard_contatos`** —
-  disparados quando a pessoa **sai pra frente** daquela tela (voltar e
-  avançar de novo não duplica). A identificação só conta se a conta foi criada.
-  `onboard_modo_trabalho` leva o rótulo "Sozinha"/"Com equipe".
-- **`onboard_plano`** — disparado no fim do fluxo, com rótulo `FREE` ou
-  `PLANO (CICLO)` (ex: `PRO (ANNUAL)`).
-- **`quiz_finalizado`** — ganha `respostas: { resultado: "free" | "pago",
-  plano, ciclo, forma_pagamento: "PIX" | "Cartão", equipe }`. Aparece na
-  Jornada, no card **Plano** ("Continuou no plano Free" ou "Pagou — PRO ·
-  Anual · PIX · 3 profissionais").
+O pagamento não faz mais parte do fluxo, e o tracker não registra plano nem
+pagamento do onboarding. O que o app não diz é só **qual tela a pessoa
+abriu**: o `tracker.js` lê do rascunho que o app guarda no navegador
+(`localStorage` `relinq:onboarding:draft:v2`, campo `stepId`) e manda
+`tela_onboarding` (só leitura; se o formato mudar, o registro das telas
+abertas só para, nada quebra).
 
-**"Pago" é inferido**: o app só conclui o fluxo pelo caminho do pagamento
-depois que o Mercado Pago aprova (cartão na hora, PIX quando cai), então o
-rótulo dele "Foi pro pagamento" é lido como pagamento aprovado. Exceção: se a
-chave do Mercado Pago não estiver configurada no app, ele manda a pessoa pro
-checkout completo e esse caso também sai como "pago", sem ter pago ainda. Quem
-escolhe um plano e desiste no meio do pagamento não gera desfecho — no funil
-aparece como quem parou antes de `onboard_plano`.
+Dados do fluxo anterior (até dez/2026: identificação, modo de trabalho,
+contatos, primeiro agendamento, escolha e pagamento do plano) continuam com
+nome no funil e na Jornada — as telas que só existiam nele aparecem marcadas
+"(fluxo antigo)", depois das atuais. O card **Plano** da Jornada ("Continuou
+no plano Free" / "Pagou — ...") só aparece pra quem fez o fluxo antigo.
 
 ### Ordem das telas e onde a pessoa parou
 
@@ -337,29 +337,22 @@ empate ou etapa pulada; e o abandono era atribuído ao **último evento
 enviado** — que marca uma tela *concluída*, então a pessoa na verdade estava
 na tela seguinte. Agora:
 
-- **Ordem** — fixa, a do app (`lib/onboardingTelas.js`): boas-vindas,
-  identificação, modo de trabalho, área, serviços, preços, negócio,
-  contatos, primeiro agendamento, como conheceu, plano.
+- **Ordem** — fixa, a do app (`lib/onboardingTelas.js`).
 - **Telas abertas** — o `tracker.js` manda `tela_onboarding` (rótulo = id da
   tela, valor = sequência que só cresce) toda vez que a pessoa abre uma tela,
   inclusive ao voltar. A **última tela aberta** de quem não finalizou é onde
   ela parou. A sequência (e não o horário, que tem resolução de 1 segundo)
   decide qual foi a última, mesmo se os envios chegarem fora de ordem.
-- **Pagamento** — a escolha do plano tem duas fases na mesma tela do app.
-  Quando as formas de pagamento aparecem, a tela vira `plan_payment`. No funil
-  ela fica na linha do plano, com o aviso "(N no pagamento)": separa quem
-  desistiu de escolher de quem desistiu de pagar.
 - **Chegaram / pararam aqui** — por etapa, e a % de abandono é sobre quem
   chegou na tela (não sobre quem a concluiu). Na Jornada, "parou aqui" marca
   a última tela aberta.
 - **Dados antigos** (de antes do `tela_onboarding`) não têm esse registro: a
   saída é *estimada* como a tela seguinte à última concluída, e a lista de
-  abandonos avisa "estimada". Contatos (só existe no app) fica fora da
-  estimativa.
+  abandonos avisa "estimada".
 
-Se o app ganhar, perder ou reordenar uma tela, ajuste `lib/onboardingTelas.js`
-(e, no `tracker.js`, `ORDEM_DAS_TELAS` — que só decide quando a tela é
-considerada concluída pras telas que o app não reporta).
+Se o app ganhar, perder ou reordenar uma tela, ajuste `lib/onboardingTelas.js`.
+Se o app mudar a chave do rascunho no navegador, ajuste `CHAVE_RASCUNHO` no
+`tracker.js` (sem ela, o registro das telas abertas para).
 
 ### Comparando com outro onboard
 
@@ -710,7 +703,8 @@ Os mesmos números aparecem em mais dois lugares:
 
 - **Painel por LP**, na seção "Comportamento na página (Clarity)": rolagem,
   tempo ativo e sinais de frustração da LP escolhida. As páginas de cada LP
-  são reconhecidas pelo campo **Domínio** do cadastro, e os números são
+  são reconhecidas pelo campo **Domínio** do cadastro (aceita mais de um,
+  separados por vírgula), e os números são
   sempre da última coleta (24h), não do período filtrado no painel.
 - **Jornada**: além da lista de clientes (quem tem cadastro), a opção
   **Todos os visitantes** lista todo mundo do período (24h, 7, 30 ou 90
@@ -769,6 +763,96 @@ Os números da Meta ("Meta conta": leads, compras, conversas) e os do tracker
 nunca vão bater exatamente: a Meta usa a janela de atribuição da conta (conta
 quem viu o anúncio e converteu dias depois), e o tracker só conta quem chegou
 pelo link e converteu dentro do período.
+## Resumo do dia com IA (aba "Resumo do dia")
+
+Todo dia por volta das **07:30 de Brasília** o Claude escreve o resumo do
+**dia anterior** de cada LP pro time de marketing. Quem escreve é uma
+**tarefa agendada do Claude Code na nuvem**, na conta Claude do time: não
+usa chave da API da Anthropic nem gera cobrança à parte (usa o limite de uso
+da assinatura). O resumo tem aba própria, **"Resumo do dia"** (`/resumo`), a
+primeira do menu e a que abre depois do login (quem chegou ao login por um
+link de outra aba volta pra ela).
+
+Com **"Todas as LPs"** a aba mostra um cartão por LP: selo do dia (Dia bom /
+Dia normal / Pede atenção), a manchete e três números (visitantes, taxa e
+total do resultado da LP, com a variação contra a média dos 7 dias antes).
+As que pedem atenção vêm primeiro. Clicar no cartão abre a LP:
+
+- **manchete** e **resumo** do dia, com o selo;
+- **cartões** com visitantes, resultado da meta, quem clicou em algum botão,
+  quem saiu sem interagir e o tempo na página, comparados com a média dos 7
+  dias antes (com a linha dos últimos 8 dias);
+- **O que chamou atenção** (até 5 fatos com número) ao lado do **caminho do
+  visitante** (entraram → clicaram → resultado);
+- **O que melhorar**: mudanças concretas na página, oferta, campanha,
+  formulário ou vídeo, cada uma com o porquê (o número que a sustenta), o que
+  fazer e o impacto esperado;
+- **Os números em detalhe**: origem, celular x computador, até onde leram a
+  página, horário das visitas, vídeo, botões mais clicados e sinais de
+  frustração do Clarity;
+- **Gravações que valem assistir**: até 3 visitantes escolhidos pelo Claude
+  (entre quem converteu, quem clicou e não converteu e quem leu tudo sem
+  clicar), com o que observar e o botão que abre a gravação dele no Clarity;
+- **Avisos sobre os dados**: problema de tracking ou dado faltando, separado
+  das melhorias.
+
+Os gráficos usam os mesmos números que o Claude leu (guardados junto do
+resumo), então texto e tela não divergem. O seletor volta a dias anteriores
+(até 30), e a URL guarda LP e dia (`/resumo?site=<slug>&dia=AAAA-MM-DD`), pra
+mandar o link de um resumo pra alguém. O resumo **não segue o período**
+filtrado nas outras abas: é sempre de um dia inteiro.
+
+**Como funciona.** A tarefa agendada chama
+`GET https://relinq-tracker.vercel.app/api/resumo-diario-externo`, que devolve
+as instruções de análise, o formato da resposta (JSON Schema) e os números de
+cada LP com pelo menos **5 visitantes** no dia anterior que ainda não tem
+resumo. Pra cada LP, ela escreve o resumo e manda de volta em `POST` na mesma
+rota, que confere o formato e grava em `resumos_diarios`. As instruções
+ficam no código (`lib/resumoDiario.js`, `INSTRUCOES`), então pra mudar o
+jeito de analisar basta mudar ali e fazer deploy: a tarefa agendada não muda.
+
+O Clarity não deixa exportar o conteúdo das gravações, então o Claude não
+"assiste" nada. Ele lê:
+
+- do tracker: funil até o resultado (pela **meta** do cadastro da LP),
+  rejeição, rolagem, tempo, cliques por botão, vídeo, horários, e a quebra
+  por origem, campanha, criativo e dispositivo, comparando com a média dos 7
+  dias anteriores e o mesmo dia da semana passada;
+- do Clarity: rolagem, tempo ativo e sinais de frustração das páginas da LP,
+  da coleta da meia-noite (precisa do Domínio no cadastro da LP);
+- o perfil de até 12 visitantes candidatos a gravação (dispositivo, origem,
+  campanha, rolagem, tempo, cliques), identificados só por código (V1, V2...).
+
+Nenhum dado pessoal sai do painel: nada de nome, e-mail, celular, cidade ou
+ID do visitante. O JSON exato que o Claude leu fica em
+`resumos_diarios.dados_json`, pra conferir de onde saiu cada afirmação.
+
+**Rota da tarefa** (`/api/resumo-diario-externo`, protegida pelo segredo
+`RESUMO_IA_SECRET` em `Authorization: Bearer <segredo>`):
+
+- `GET` → dia de ontem; `?dia=AAAA-MM-DD` escolhe outro dia; `&refazer=1`
+  inclui as LPs que já têm resumo (pra refazer);
+- `POST` com `{ "slug", "dia", "modelo", "resumo" }` grava o resumo de uma
+  LP (refazer um dia sobrescreve).
+
+O segredo só abre essa rota: números agregados das LPs e gravação dos
+resumos, nada do resto do painel.
+
+**Pra ligar:**
+
+1. Rode `db/migration-14.sql` no banco.
+2. Gere um segredo (`openssl rand -hex 32`) e crie na Vercel a variável
+   `RESUMO_IA_SECRET` com ele. Faça um novo deploy.
+3. No Claude Code (claude.ai/code), no ambiente que a tarefa usa:
+   - em **Network access**, libere `relinq-tracker.vercel.app` (ou acesso
+     total à internet);
+   - em **Environment variables**, crie `RESUMO_IA_SECRET` com o mesmo valor.
+4. Crie a tarefa agendada (claude.ai/code/routines) para
+   `CRON_TZ=America/Sao_Paulo 30 7 * * *`, com o prompt de
+   `docs/resumo-diario-tarefa.md`. Use "Run now" uma vez pra testar.
+
+Se um dia falhar (tarefa não rodou, painel fora do ar), rode a tarefa de
+novo pelo "Run now": ela só completa as LPs que ficaram sem resumo.
 
 ## Usando o painel
 
@@ -806,7 +890,8 @@ pelo link e converteu dentro do período.
   da atualização (por isso o painel mostra "medida em X de Y"). Importante: isso
   prova que o WhatsApp abriu, **não** que a mensagem foi enviada.
 - **Perfil da LP (meta principal e eventos esperados)**: em "Cadastrar LP" cada
-  LP escolhe a meta (card criado, conversão ou contato no WhatsApp) e, se
+  LP escolhe a meta (card criado, conversão, conclusão de cadastro — o
+  `quiz_finalizado`, fim do onboarding — ou contato no WhatsApp) e, se
   quiser, os eventos esperados. Com meta, o painel mostra cards "Meta" no topo,
   o funil e o resumo seguem a meta, e a TV usa os números dela. Em "Todas as
   LPs", vale a meta em comum (se as LPs tiverem metas diferentes, fica o modo
@@ -1005,6 +1090,12 @@ relinq-tracker/
   lib/anuncios.js                                      -> cruzamento anúncio x visitante pelas UTMs
   db/migration-15.sql                                  -> tabelas "meta_contas", "meta_anuncios", "meta_anuncios_diario", "meta_coletas"
   vercel.json                                          -> agenda as coletas diárias do Clarity e da Meta
+  lib/resumoDiario.js                                   -> resumo diário: junta os números do dia, instruções pro Claude, grava e lê
+  pages/api/resumo-diario.js                             -> lê os resumos pro painel (protegida)
+  pages/api/resumo-diario-externo.js                     -> rota da tarefa agendada do Claude Code (pública, autenticada por RESUMO_IA_SECRET)
+  pages/resumo.js                                        -> aba "Resumo do dia" (cartões por LP e resumo completo com gráficos)
+  docs/resumo-diario-tarefa.md                           -> prompt da tarefa agendada que escreve os resumos
+  db/migration-14.sql                                    -> tabela "resumos_diarios"
 ```
 
 ---

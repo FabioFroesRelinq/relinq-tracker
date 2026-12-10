@@ -34,8 +34,10 @@ export default function Login() {
         return r.json();
       })
       .then(function () {
-        const destino =
-          (router.query.redirect && String(router.query.redirect)) || "/";
+        // Volta pra página que a pessoa tentou abrir; quem entrou pelo
+        // endereço principal (ou direto no /login) cai no Resumo do dia.
+        var pedido = router.query.redirect ? String(router.query.redirect) : "";
+        const destino = pedido && pedido !== "/" ? pedido : "/resumo";
         router.push(destino);
       })
       .catch(function (err) {
