@@ -490,16 +490,16 @@ Na tag "Solicitação HTTP" vinculada ao trigger "Todos os Eventos - GA4":
    `data-datalayer="off"`.
 2. Publique a tag em modo **Preview** do GTM e confirme no debug que ela
    dispara com status `201` (evento aceito) ou `204` (evento fora da
-   allowlist ou que o tracker já mede, o que é normal). `404` significa
-   site não cadastrado em `/sites`, e `500` é erro no servidor.
+   allowlist ou que o tracker já mede, o que é normal). `401` significa
+   que o segredo da tag não bate com o `GTM_SERVER_SECRET` da Vercel,
+   `404` significa site não cadastrado em `/sites`, e `500` é erro no
+   servidor.
 3. Faça um lead de teste e abra a pessoa na **Jornada**: o lead tem que
    aparecer na mesma linha do tempo da visita. Se aparecer um evento
    `generate_lead` solto, com um visitante só de números, o par ainda não
    foi formado (falta a migration-12, ou não houve outro evento do
    tracker antes do lead).
-4. Se aparecer `purchase` em vez de `conversao`, o secret da tag não bate
-   com o da Vercel: a requisição foi tratada como se viesse do navegador.
-5. Confirme, no mesmo Preview, que a tag da Meta continua disparando
+4. Confirme, no mesmo Preview, que a tag da Meta continua disparando
    normalmente. Só então publique a versão do container.
 
 ---

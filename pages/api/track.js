@@ -178,6 +178,14 @@ function textoCurto(valor, max) {
 export default async function handler(req, res) {
   const vemDoGtm = requisicaoAutenticadaPeloGtm(req);
 
+  // Mandou o header do GTM, mas o segredo não bate (ou GTM_SERVER_SECRET não
+  // está configurado): recusa. Sem isso, a requisição seguiria como se fosse
+  // do navegador, caminho que não tem allowlist, e TODO evento GA4 do GTM
+  // (page_view, scroll, user_engagement...) entraria no painel.
+  if (!vemDoGtm && req.headers[HEADER_SECRET_GTM] !== undefined) {
+    return res.status(401).json({ erro: "Segredo do GTM inválido" });
+  }
+
   // O CORS abaixo só existe pro tracker.js rodando no navegador (sendBeacon
   // sempre manda credenciais, então o navegador exige a origem exata, não
   // curinga). Chamada autenticada do GTM é servidor-a-servidor: não passa

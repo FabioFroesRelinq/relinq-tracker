@@ -1,13 +1,13 @@
 # Instruções: tag do Relinq Tracker no GTM server-side da Relinq Sales
 
 > **Preencha antes de enviar** (troque os colchetes):
-> - Domínio do tracker na Vercel: `[DOMINIO_DO_TRACKER]` (ex: `tracker.relinq.com.br`)
-> - Domínio da Relinq Sales: `[DOMINIO_DA_SALES]` (ex: `relinqsales.com.br`)
+> - Domínio do tracker na Vercel: `https://relinq-tracker.vercel.app/` (ex: `tracker.relinq.com.br`)
+> - Domínio da Relinq Sales: `https://relinqsales.com.br/` (ex: `relinqsales.com.br`)
 
 ## Contexto
 
 A Relinq usa um painel próprio de rastreamento, o **Relinq Tracker**. Ele
-recebe eventos em `https://[DOMINIO_DO_TRACKER]/api/track`.
+recebe eventos em `https://relinq-tracker.vercel.app/api/track`.
 
 Na Relinq Sales, o GTM já funciona e manda dados para a **Meta**. Isso **não
 pode mudar em nada**.
@@ -108,7 +108,7 @@ Sales, ou também de outros sites?"**
   Eventos - GA4" **só para ler** as condições dele, sem salvar nada. Depois
   crie um acionador **novo** chamado `Relinq Tracker - GA4 só Sales`, com
   as mesmas condições e mais esta: a variável da URL da página **contém**
-  `[DOMINIO_DA_SALES]`. Mostre as condições ao usuário antes de salvar.
+  `relinqsales.com.br`. Mostre as condições ao usuário antes de salvar.
 
 ### 4. Tag
 
@@ -116,7 +116,7 @@ Crie a tag `Relinq Tracker - Painel (HTTP)` com o modelo de requisição
 HTTP:
 
 - **Método:** POST
-- **URL:** `https://[DOMINIO_DO_TRACKER]/api/track`
+- **URL:** `https://relinq-tracker.vercel.app/api/track`
 - **Headers:**
   - `Content-Type`: `application/json`
   - `x-gtm-secret`: **pare aqui e peça ao usuário para digitar o valor**.
@@ -143,15 +143,17 @@ Salve. Antes de testar, mostre ao usuário um resumo da tag.
 ### 5. Teste no Preview (sem publicar)
 
 1. Clique em **Visualizar** (Preview) no container server.
-2. Em outra aba do mesmo navegador, abra `https://[DOMINIO_DA_SALES]` e
+2. Em outra aba do mesmo navegador, abra `https://relinqsales.com.br/` e
    navegue por 1 ou 2 páginas. **Só navegue** (limite 9).
 3. No debug do server, para cada evento `page_view`:
    - A tag `Relinq Tracker - Painel (HTTP)` disparou.
    - A requisição para `/api/track` voltou com status **204**. Isso é o
      certo: o painel recebe o evento e descarta o `page_view`, porque a
      visita já vem do tracker.
-   - **201** num `page_view` = problema. O segredo não bate, ou o código
-     novo não está em produção. Pare e avise.
+   - **401** = o segredo digitado na tag não bate com o da Vercel. Pare e
+     avise.
+   - **201** num `page_view` = problema: o código novo não está em
+     produção. Pare e avise.
    - **404** = a LP `relinq-sales` não está cadastrada no painel. Pare e
      avise.
    - **5xx**, timeout ou erro = pare e avise.
