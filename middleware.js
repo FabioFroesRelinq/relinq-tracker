@@ -24,9 +24,12 @@ export async function middleware(req) {
 }
 
 // Só essas rotas passam pelo middleware — /api/track, /api/lead-checkout,
-// /api/clarity-coletar, /tracker.js e /login ficam de fora da lista, então
-// continuam acessíveis sem sessão (/api/lead-checkout e /api/clarity-coletar
-// têm cada uma seu próprio segredo, ver os arquivos em pages/api/).
+// /api/clarity-coletar, /api/resumo-diario-externo, /tracker.js e /login ficam
+// de fora da lista, então continuam acessíveis sem sessão (/api/lead-checkout,
+// /api/clarity-coletar e /api/resumo-diario-externo têm cada uma seu próprio
+// segredo, ver os arquivos em pages/api/). Atenção: "/api/resumo-diario" na
+// lista não cobre "/api/resumo-diario-externo" (o matcher compara o caminho
+// inteiro).
 export const config = {
   matcher: [
     "/",
@@ -58,5 +61,6 @@ export const config = {
     "/api/clarity",
     "/vsl",
     "/api/vsl",
+    "/api/resumo-diario",
   ],
 };
