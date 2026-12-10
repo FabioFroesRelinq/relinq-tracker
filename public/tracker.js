@@ -1144,25 +1144,39 @@
    *     relinqTrackVideo(document.getElementById('vsl'), 'vsl-principal');
    *   </script>
    */
-  function relinqTrackVideo(videoEl, videoId) {
+  // opcoes.somenteComSom: ignora o vídeo enquanto ele toca sem som. Pra VSL
+  // que começa com uma prévia muda em loop e só "começa de verdade" quando a
+  // pessoa clica pra ouvir: sem isso, todo visitante contaria como play e a
+  // prévia em loop passaria por todos os marcos, falseando a retenção. O play
+  // é contado quando o vídeo toca com som pela primeira vez (mesmo que ele já
+  // estivesse rodando mudo, caso em que o navegador não dispara "play").
+  function relinqTrackVideo(videoEl, videoId, opcoes) {
     if (!videoEl) {
       console.warn("[Relinq Tracker] elemento de vídeo não encontrado.");
       return;
     }
 
     var id = videoId || videoEl.id || "video";
+    var somenteComSom = !!(opcoes && opcoes.somenteComSom);
     var jaTocou = false;
     var marcosDisparados = {};
 
-    videoEl.addEventListener("play", function () {
-      if (!jaTocou) {
+    function contaAgora() {
+      return !somenteComSom || !videoEl.muted;
+    }
+
+    function registrarPlay() {
+      if (!jaTocou && contaAgora()) {
         jaTocou = true;
         enviarVideo("video_play", id, 0);
       }
-    });
+    }
+
+    videoEl.addEventListener("play", registrarPlay);
 
     videoEl.addEventListener("timeupdate", function () {
-      if (!videoEl.duration) return;
+      if (!videoEl.duration || !contaAgora()) return;
+      if (!videoEl.paused) registrarPlay();
 
       var percentual = Math.floor((videoEl.currentTime / videoEl.duration) * 100);
       var marco = Math.floor(percentual / 10) * 10;
@@ -1174,11 +1188,12 @@
     });
 
     videoEl.addEventListener("pause", function () {
-      if (videoEl.ended) return;
+      if (videoEl.ended || !contaAgora() || !jaTocou) return;
       enviarVideo("video_pause", id, Math.floor(videoEl.currentTime));
     });
 
     videoEl.addEventListener("ended", function () {
+      if (!contaAgora() || !jaTocou) return;
       enviarVideo("video_complete", id, Math.floor(videoEl.duration));
     });
   }

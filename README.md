@@ -127,6 +127,18 @@ com `data-plano="Nome"` num elemento em volta do botão, mas isso raramente
   Se a LP tiver mais de um vídeo nativo, chama `relinqTrackVideo` de novo
   pra cada um, com um `video_id` diferente.
 
+  **VSL que começa com prévia sem som** (toca muda em loop e só "começa de
+  verdade" quando a pessoa clica pra ouvir): passe `{ somenteComSom: true }`.
+  Sem isso, todo visitante conta como play e a prévia em loop passa por
+  todos os marcos, falseando a retenção. Com a opção, o play é contado
+  quando o vídeo toca com som pela primeira vez, e progresso, pausa e fim
+  só contam com som:
+  ```html
+  <script>
+    relinqTrackVideo(document.getElementById('vsl'), 'vsl-principal', { somenteComSom: true });
+  </script>
+  ```
+
 No painel, cada vídeo (YouTube ou nativo) aparece junto, com total de
 plays, taxa de conclusão, duração média assistida e a curva de retenção
 por marco de 10%.
