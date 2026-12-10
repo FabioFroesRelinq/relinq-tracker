@@ -56,5 +56,7 @@ export const config = {
     "/api/cards-novos",
     "/clarity",
     "/api/clarity",
+    "/vsl",
+    "/api/vsl",
   ],
 };

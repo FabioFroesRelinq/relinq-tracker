@@ -1923,3 +1923,199 @@ svg text { font-family: var(--fonte); }
     transition-duration: 0.01ms !important;
   }
 }
+
+/* --- Aba VSL --- */
+.vsl-veredito {
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  border-left: 4px solid var(--texto-mudo);
+  border-radius: var(--raio);
+  padding: 18px 20px;
+  margin-bottom: 16px;
+}
+
+.vsl-sucesso { border-left-color: var(--sucesso); }
+.vsl-alerta { border-left-color: var(--alerta); }
+.vsl-perigo { border-left-color: var(--perigo); }
+
+.vsl-veredito-topo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.vsl-veredito h2 {
+  font-size: 1.0625rem;
+  font-weight: 650;
+  color: var(--texto-forte);
+  margin: 0;
+}
+
+.vsl-veredito ul {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  color: var(--texto-medio);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+
+.vsl-financeiro {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.4fr) repeat(5, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--borda);
+  align-items: start;
+}
+
+.vsl-fin-item,
+.vsl-invest {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.vsl-fin-item span,
+.vsl-invest span,
+.vsl-config-grade label span {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--texto-suave);
+}
+
+.vsl-fin-item strong {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  color: var(--texto-forte);
+  font-variant-numeric: tabular-nums;
+}
+
+.vsl-fin-item em {
+  font-style: normal;
+  font-size: 0.75rem;
+  color: var(--texto-mudo);
+}
+
+.vsl-fin-item strong.vsl-positivo { color: var(--sucesso); }
+.vsl-fin-item strong.vsl-negativo { color: var(--perigo); }
+
+.vsl-invest .link-acao {
+  align-self: flex-start;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  font-size: 0.75rem;
+  text-align: left;
+}
+
+.vsl-invest input,
+.vsl-config-grade input,
+.vsl-config-grade select,
+.vsl-invest-linha {
+  font-family: inherit;
+  font-size: 0.8125rem;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--raio-sm);
+  border: 1px solid var(--borda-forte);
+  background: var(--superficie);
+  color: var(--texto);
+  box-shadow: var(--sombra-controle);
+  min-width: 0;
+}
+
+.vsl-invest-linha {
+  width: 100px;
+  text-align: right;
+}
+
+.vsl-celula-nome {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vsl-grafico {
+  position: relative;
+  width: 100%;
+}
+
+.vsl-grafico svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.vsl-grade { stroke: var(--grade); stroke-width: 1; }
+.vsl-eixo { fill: var(--texto-suave); font-size: 13px; font-variant-numeric: tabular-nums; }
+.vsl-area { fill: var(--primaria); opacity: 0.12; }
+.vsl-linha { fill: none; stroke: var(--primaria); stroke-width: 2; stroke-linejoin: round; }
+.vsl-pitch { stroke: var(--alerta); stroke-width: 1.5; stroke-dasharray: 4 4; }
+.vsl-pitch-rotulo { fill: var(--texto-medio); font-size: 13px; font-weight: 600; }
+.vsl-mira { stroke: var(--texto-mudo); stroke-width: 1; }
+.vsl-ponto { fill: var(--primaria); stroke: var(--superficie); stroke-width: 2; }
+
+.vsl-tooltip {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 12px));
+  pointer-events: none;
+  background: var(--superficie-2);
+  border: 1px solid var(--borda-forte);
+  box-shadow: var(--sombra-forte);
+  border-radius: var(--raio-sm);
+  padding: 6px 10px;
+  font-size: 0.75rem;
+  color: var(--texto);
+  white-space: nowrap;
+  z-index: 5;
+}
+
+.vsl-tooltip strong { color: var(--texto-forte); }
+
+.vsl-quedas { margin-top: 16px; }
+
+.vsl-quedas ol {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 0.8125rem;
+  color: var(--texto-medio);
+  line-height: 1.6;
+}
+
+.vsl-config-grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 14px;
+}
+
+.vsl-config-grade label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+@media (max-width: 1180px) {
+  .vsl-financeiro {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .vsl-invest {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 640px) {
+  .vsl-financeiro {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* Abaixo disso os rótulos do gráfico ficam ilegíveis: rola de lado. */
+  .vsl-grafico {
+    min-width: 620px;
+  }
+}

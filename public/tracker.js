@@ -186,7 +186,7 @@
   // porque o Clarity já mede isso sozinho. Conversão e cliques pedem
   // prioridade de gravação ("upgrade"), que só faz diferença se o projeto
   // passar de 100 mil sessões/dia e o Clarity começar a amostrar.
-  var CLARITY_SEM_EVENTO = { visita: 1, scroll_profundidade: 1, tempo_pagina: 1, video_progress: 1 };
+  var CLARITY_SEM_EVENTO = { visita: 1, scroll_profundidade: 1, tempo_pagina: 1, video_progress: 1, video_assistido: 1 };
 
   function repassarAoClarity(evento) {
     if (!clarityLigado || !evento || CLARITY_SEM_EVENTO[evento]) return;
@@ -428,6 +428,41 @@
 
   function enviarVideo(evento, videoId, valor) {
     enviarPayload(montarPayload(evento, { video_id: videoId, valor: valor }));
+  }
+
+  // Duração em segundos inteiros, ou 0 se o player ainda não sabe (ao vivo,
+  // metadados não carregados). Vai no "valor" do video_play: a aba VSL usa
+  // pra converter "segundo assistido" em % do vídeo.
+  function duracaoInteira(segundos) {
+    return segundos > 0 && isFinite(segundos) ? Math.round(segundos) : 0;
+  }
+
+  // "video_assistido": até que segundo do vídeo a pessoa chegou nesta página
+  // (valor = posição mais longe, em segundos). É o que dá a retenção exata
+  // da aba VSL (ex: quantos chegaram no pitch aos 14:32), em vez de só os
+  // marcos de 10% do video_progress. Vai quando a página sai de cena (troca
+  // de aba, fechar, ir pro checkout) e só se avançou desde o último envio:
+  // quem volta e assiste mais manda de novo, e o painel fica com o maior.
+  function vigiarAssistido(videoId) {
+    var maisLonge = 0;
+    var enviado = 0;
+
+    function enviarSeAvancou() {
+      var s = Math.floor(maisLonge);
+      if (s > enviado) {
+        enviado = s;
+        enviarVideo("video_assistido", videoId, s);
+      }
+    }
+
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "hidden") enviarSeAvancou();
+    });
+    window.addEventListener("pagehide", enviarSeAvancou);
+
+    return function registrarPosicao(segundos) {
+      if (segundos > maisLonge && isFinite(segundos)) maisLonge = segundos;
+    };
   }
 
   function enviarComValor(evento, valor) {
@@ -1003,6 +1038,7 @@
         var marcosDisparados = {};
         var tick = null;
         var jaTocou = false;
+        var registrarPosicao = null;
 
         function videoId(player) {
           try {
@@ -1026,7 +1062,8 @@
               if (e.data === YT.PlayerState.PLAYING) {
                 if (!jaTocou) {
                   jaTocou = true;
-                  enviarVideo("video_play", id, 0);
+                  registrarPosicao = vigiarAssistido(id);
+                  enviarVideo("video_play", id, duracaoInteira(e.target.getDuration()));
                 }
                 marcosDisparados = {};
                 pararProgresso();
@@ -1034,6 +1071,7 @@
                   if (!e.target.getDuration) return;
                   var dur = e.target.getDuration();
                   if (dur > 0) {
+                    registrarPosicao(e.target.getCurrentTime());
                     var percentual = Math.floor((e.target.getCurrentTime() / dur) * 100);
                     var marco = Math.floor(percentual / 10) * 10;
                     if (marco > 0 && marco <= 100 && !marcosDisparados[marco]) {
@@ -1047,6 +1085,7 @@
                 enviarVideo("video_pause", id, Math.floor(e.target.getCurrentTime()));
               } else if (e.data === YT.PlayerState.ENDED) {
                 pararProgresso();
+                if (registrarPosicao) registrarPosicao(e.target.getDuration());
                 enviarVideo("video_complete", id, Math.floor(e.target.getDuration()));
               }
             },
@@ -1160,6 +1199,7 @@
     var somenteComSom = !!(opcoes && opcoes.somenteComSom);
     var jaTocou = false;
     var marcosDisparados = {};
+    var registrarPosicao = vigiarAssistido(id);
 
     function contaAgora() {
       return !somenteComSom || !videoEl.muted;
@@ -1168,7 +1208,7 @@
     function registrarPlay() {
       if (!jaTocou && contaAgora()) {
         jaTocou = true;
-        enviarVideo("video_play", id, 0);
+        enviarVideo("video_play", id, duracaoInteira(videoEl.duration));
       }
     }
 
@@ -1177,6 +1217,7 @@
     videoEl.addEventListener("timeupdate", function () {
       if (!videoEl.duration || !contaAgora()) return;
       if (!videoEl.paused) registrarPlay();
+      if (jaTocou) registrarPosicao(videoEl.currentTime);
 
       var percentual = Math.floor((videoEl.currentTime / videoEl.duration) * 100);
       var marco = Math.floor(percentual / 10) * 10;
