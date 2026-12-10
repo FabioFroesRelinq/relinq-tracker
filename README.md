@@ -352,6 +352,42 @@ checkouts prontos) — dois recursos cobrem o funil sem precisar de código:
 **Pixel/Scripts** → cole a tag do tracker no campo **Head** → **Concluído**
 → **Publicar**.
 
+### Funil da InLead na aba Onboarding (`data-inlead="on"`)
+
+Com `data-inlead="on"` na tag, cada etapa do funil da InLead vira uma linha
+do funil da aba **Onboarding**: quantos chegaram em cada etapa, quantos
+concluíram, tempo médio, onde cada pessoa parou e taxa de conclusão.
+
+```html
+<script src="https://SEU-DOMINIO/tracker.js" data-site="relinq-sales-form" data-inlead="on"></script>
+```
+
+Como funciona: a InLead empurra `{event: "StepView", stepIndex, stepName}`
+no dataLayer a cada etapa aberta, e o tracker transforma isso em:
+
+- `tela_onboarding` a cada etapa aberta (rótulo = evento da etapa). É o que
+  diz quantos chegaram e **onde a pessoa parou**;
+- `onboard_NN_nome_da_etapa` quando a pessoa **avança**, marcando a etapa
+  anterior como concluída (valor = segundos nela). Ex: a etapa 3, "Qual o
+  tamanho do seu time?", vira `onboard_03_qual_o_tamanho_do_seu_time`. O
+  número vem da posição da etapa no funil, então a ordem fica certa mesmo
+  com etapas puladas.
+
+**A conclusão (o lead) não sai do tracker.** Ela vem do `generate_lead` do
+GTM, o mesmo evento que vai pra Meta, traduzido pra `quiz_finalizado`
+(`GTM_MAPA_EVENTOS`). Pra cair no funil certo, a LP do funil precisa estar
+cadastrada em `/sites` com o domínio dela (ex: `form.relinqsales.com.br`) e
+estar em `GTM_SITES_PERMITIDOS`. Ver "Sites que usam GTM".
+
+Com o modo ligado:
+- nada do `content` da InLead (respostas, e-mail, telefone) é lido;
+- o resto do dataLayer não é copiado (sem `quiz_stepview`, `quiz_formsubmit`);
+- **renomear uma etapa** na InLead cria uma linha nova no funil a partir
+  dali (o nome faz parte do evento).
+
+Sem o atributo, as outras LPs da InLead continuam com a cópia genérica de
+sempre (`quiz_*`).
+
 ---
 
 ## Destino compartilhado por LPs diferentes (ex: um checkout único)
@@ -440,14 +476,26 @@ pessoa** que visitou.
   navegador não lê), o par não é formado. Nesse caso, a mesma limitação
   acima vale pra todos.
 
+### Evento do GTM vai pra LP do domínio
+
+A tag do GTM manda sempre `"site": "relinq-sales"`, mas o mesmo container
+recebe eventos de outros domínios (ex: o funil da InLead em
+`form.relinqsales.com.br`). Se a página do evento tiver **exatamente** o
+domínio cadastrado de outra LP em `/sites`, o evento vai pra essa LP. Assim,
+o lead do funil cai no funil (e no mesmo visitante) que o tracker registrou
+lá. Só domínio idêntico conta: `relinqsales.com.br` não pega
+`form.relinqsales.com.br`. A LP final também precisa estar em
+`GTM_SITES_PERMITIDOS`, senão o evento é descartado (204).
+
 ### 1. Variáveis de ambiente (ver `.env.example`)
 
 - `GTM_SERVER_SECRET`: segredo compartilhado com a tag do GTM. Gere com
   `openssl rand -hex 32`. Sem essa variável, o endpoint não reconhece
   nenhuma requisição como vinda do GTM.
-- `GTM_SITES_PERMITIDOS`: slugs de site aceitos (ex: `relinq-sales`). O
-  site também precisa estar cadastrado em `/sites`, senão a resposta é
-  `404`.
+- `GTM_SITES_PERMITIDOS`: slugs de site aceitos (ex:
+  `relinq-sales,relinq-sales-form`), incluindo as LPs escolhidas pelo
+  domínio (ver acima). O site também precisa estar cadastrado em `/sites`,
+  senão a resposta é `404`.
 - `GTM_EVENTOS_PERMITIDOS`: nomes de evento **do GA4** aceitos (ex:
   `generate_lead,purchase`). Como o trigger manda **todo** evento GA4, é
   essa lista que decide o que vira registro no banco, sem tocar no GTM.

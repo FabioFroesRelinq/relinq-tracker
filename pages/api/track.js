@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { getPool } from "../../lib/db";
-import { classificarOrigem, limparReferrer } from "../../lib/origem";
+import { classificarOrigem, limparReferrer, hostDoDominio, normalizarHost } from "../../lib/origem";
 import { corpoDoGtm, duplicaOTracker } from "../../lib/gtm";
 
 // Rate limit bem simples em memória (protege contra flood básico).
@@ -170,6 +170,18 @@ async function visitorDoGa(pool, gaClientId) {
   }
 }
 
+// Evento do GTM vindo de uma página cujo domínio é EXATAMENTE o de outra LP
+// cadastrada (ex: o funil da InLead em form.relinqsales.com.br, cadastrado
+// como LP própria) vai pra essa LP, não pro "site" fixo da tag. Assim o lead
+// cai no mesmo funil (e no mesmo visitante) que o tracker.js registrou lá.
+// Só domínio idêntico: relinqsales.com.br não "pega" form.relinqsales.com.br.
+function siteDoHost(lista, host) {
+  const alvo = normalizarHost(host);
+  if (!alvo) return null;
+  const achado = lista.find((s) => s.dominio && hostDoDominio(s.dominio) === alvo);
+  return achado ? achado.slug : null;
+}
+
 function textoCurto(valor, max) {
   if (valor === undefined || valor === null || valor === "") return null;
   return String(valor).slice(0, max);
@@ -257,18 +269,16 @@ export default async function handler(req, res) {
   // esperado do "Todos os Eventos - GA4", e não queremos que o GTM
   // registre isso como falha de tag.
   if (vemDoGtm) {
-    const sitesPermitidos = listaDoEnv("GTM_SITES_PERMITIDOS");
     const eventosPermitidos = listaDoEnv("GTM_EVENTOS_PERMITIDOS");
 
     // Fail closed: sem a lista configurada no ambiente, nada passa —
     // assim, esquecer de configurar a variável nunca vira "aceita tudo"
-    // por padrão.
-    const siteOk = sitesPermitidos.includes(String(site).toLowerCase());
-    // A allowlist usa o nome ORIGINAL do GA4 (ex: "page_view"), que é o
-    // que se vê no GTM; a tradução pro nome do painel vem depois.
+    // por padrão. A allowlist usa o nome ORIGINAL do GA4 (ex: "page_view"),
+    // que é o que se vê no GTM; a tradução pro nome do painel vem depois.
+    // (A de sites é conferida mais abaixo, depois de saber a LP pelo domínio.)
     const eventoOk = eventosPermitidos.includes(String(evento_ga4).toLowerCase());
 
-    if (!siteOk || !eventoOk) {
+    if (!eventoOk) {
       return res.status(204).end();
     }
 
@@ -283,13 +293,24 @@ export default async function handler(req, res) {
   try {
     const pool = getPool();
 
+    let siteEfetivo = site;
+    if (vemDoGtm) {
+      siteEfetivo = siteDoHost(await sitesNossos(pool), host) || site;
+      // Fail closed, igual aos eventos: a LP final (a da tag ou a do domínio)
+      // precisa estar em GTM_SITES_PERMITIDOS.
+      const sitesPermitidos = listaDoEnv("GTM_SITES_PERMITIDOS");
+      if (!sitesPermitidos.includes(String(siteEfetivo).toLowerCase())) {
+        return res.status(204).end();
+      }
+    }
+
     const [siteRows] = await pool.query(
       "SELECT id FROM sites WHERE slug = ? LIMIT 1",
-      [site]
+      [siteEfetivo]
     );
 
     if (siteRows.length === 0) {
-      return res.status(404).json({ erro: `Site '${site}' não cadastrado` });
+      return res.status(404).json({ erro: `Site '${siteEfetivo}' não cadastrado` });
     }
 
     const siteId = siteRows[0].id;

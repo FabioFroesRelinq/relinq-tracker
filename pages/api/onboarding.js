@@ -19,6 +19,20 @@ import {
 // si). O conteúdo detalhado de cada resposta (quando rico demais pra caber
 // no "rotulo" de um evento comum) vem de "onboarding_respostas".
 
+// Tela aberta que não é do app e se identifica pelo próprio evento da etapa
+// (ex: funil da InLead, em que o tracker.js manda rotulo "onboard_03_..."):
+// a linha dela no funil é esse mesmo evento.
+function eventoDeTelaPropria(tela) {
+  return typeof tela === "string" && tela.indexOf("onboard_") === 0 ? tela : null;
+}
+
+// "onboard_03_qual_o_tamanho" -> "03 qual o tamanho" (igual ao nome da linha no funil).
+function nomeDeTelaPropria(tela) {
+  if (!eventoDeTelaPropria(tela)) return tela;
+  const texto = tela.replace(/^onboard_/, "").replace(/_/g, " ");
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+
 // Onde parou cada pessoa que iniciou o fluxo e nunca concluiu ("quiz_finalizado").
 //
 // Fonte, da mais exata pra mais fraca:
@@ -67,8 +81,8 @@ async function localizarSaidas(pool, condSiteId, filtroData) {
       return Object.assign(base, {
         origem: "registrada",
         tela: l.ultima_tela,
-        telaNome: noPagamento ? NOME_TELA_PAGAMENTO : t ? t.nome : l.ultima_tela,
-        evento: t ? t.evento : null,
+        telaNome: noPagamento ? NOME_TELA_PAGAMENTO : t ? t.nome : nomeDeTelaPropria(l.ultima_tela),
+        evento: t ? t.evento : eventoDeTelaPropria(l.ultima_tela),
         noPagamento,
       });
     }
@@ -166,7 +180,8 @@ async function calcularFunilDoSite(pool, siteId, inicio, fim) {
   Object.keys(chegaramPorTela).forEach(function (tela) {
     if (tela === TELA_PAGAMENTO) return;
     const t = telaPorId(tela);
-    if (t) linha(t.evento).chegaram = chegaramPorTela[tela];
+    const evento = t ? t.evento : eventoDeTelaPropria(tela);
+    if (evento) linha(evento).chegaram = chegaramPorTela[tela];
   });
 
   saidas.forEach(function (sd) {
