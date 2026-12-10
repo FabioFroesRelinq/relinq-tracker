@@ -1,0 +1,137 @@
+/* Telas /usuarios e /conta. Reaproveita as classes globais (secao,
+   form-cadastro, btn, btn-atalho, selo-status, link-acao) e só define aqui
+   o que é novo. */
+
+.aviso {
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  border-radius: var(--raio);
+  border: 1px solid color-mix(in srgb, var(--alerta) 35%, transparent);
+  background: var(--alerta-suave);
+  color: var(--texto);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.aviso p {
+  margin: 0;
+}
+
+.aviso p + p {
+  margin-top: 6px;
+}
+
+.avisoOk {
+  border-color: color-mix(in srgb, var(--sucesso) 35%, transparent);
+  background: var(--sucesso-suave);
+}
+
+.grade {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .grade {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.formulario {
+  max-width: none;
+  margin: 0;
+}
+
+.formulario h2 {
+  margin-top: 0;
+}
+
+.linhaCampos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0 12px;
+}
+
+.dica {
+  margin: -4px 0 12px;
+  font-size: 0.75rem;
+  color: var(--texto-mudo);
+}
+
+.dados {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 16px;
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.dados dt {
+  color: var(--texto-suave);
+}
+
+.dados dd {
+  margin: 0;
+  color: var(--texto-forte);
+  overflow-wrap: anywhere;
+}
+
+.senhaTemp {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 10px 0 6px;
+}
+
+.senhaTemp code {
+  flex: 1;
+  padding: 10px 12px;
+  border-radius: var(--raio-sm);
+  border: 1px dashed var(--borda-forte);
+  background: var(--superficie);
+  font-family: var(--fonte-mono);
+  font-size: 1rem;
+  letter-spacing: 0.04em;
+  color: var(--texto-forte);
+  user-select: all;
+}
+
+.nome {
+  font-weight: 600;
+  color: var(--texto-forte);
+}
+
+.email {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--texto-suave);
+}
+
+.inativo td {
+  opacity: 0.55;
+}
+
+.acoes {
+  white-space: nowrap;
+}
+
+.acoes button + button::before {
+  content: "·";
+  margin: 0 6px;
+  color: var(--texto-mudo);
+}
+
+.mudo {
+  color: var(--texto-mudo);
+  font-size: 0.75rem;
+}
+
+.este {
+  margin-left: 6px;
+}
+
+.tabelaRolagem {
+  overflow-x: auto;
+}

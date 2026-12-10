@@ -214,6 +214,12 @@
   font-size: 0.8125rem;
   font-weight: 600;
   user-select: none;
+  text-decoration: none;
+}
+
+.avatar:hover {
+  color: #fff;
+  filter: brightness(1.08);
 }
 
 .conteudo {

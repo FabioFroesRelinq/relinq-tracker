@@ -11,6 +11,7 @@ import {
   resumoGeral,
   DIAS_COLETA,
 } from "../../lib/clarity";
+import { comLogin } from "../../lib/auth";
 
 // Aba /clarity do painel.
 //   GET  -> números da última coleta guardada no banco + histórico diário
@@ -157,7 +158,7 @@ async function lerPainel(pool, incluirBruto) {
   return resultado;
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   var pool = getPool();
 
   try {
@@ -193,3 +194,6 @@ export default async function handler(req, res) {
     return res.status(500).json({ erro: "Erro interno ao ler os dados do Clarity" });
   }
 }
+
+// Só com login (sessão conferida no banco, ver lib/auth.js).
+export default comLogin(handler);

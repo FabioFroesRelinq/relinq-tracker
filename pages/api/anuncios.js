@@ -1,6 +1,7 @@
 import { getPool } from "../../lib/db";
 import { coletar, metaConfigurado } from "../../lib/meta";
 import { lerPainel } from "../../lib/anuncios";
+import { comLogin } from "../../lib/auth";
 
 // Aba /anuncios do painel (só leitura na Meta).
 //   GET  ?inicio&fim[&conta&conversao] -> números dos anúncios no período,
@@ -11,7 +12,7 @@ import { lerPainel } from "../../lib/anuncios";
 
 export const config = { maxDuration: 60 };
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   var pool = getPool();
 
   try {
@@ -38,3 +39,6 @@ export default async function handler(req, res) {
     return res.status(500).json({ erro: "Erro interno ao ler os anúncios" });
   }
 }
+
+// Só com login (sessão conferida no banco, ver lib/auth.js).
+export default comLogin(handler);

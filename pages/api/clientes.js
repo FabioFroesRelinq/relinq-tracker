@@ -1,9 +1,10 @@
 import { getPool } from "../../lib/db";
+import { comLogin } from "../../lib/auth";
 
 // Lista os clientes capturados via /api/lead-checkout, com o status de
 // conversão calculado na hora (não guardado): se existe algum evento
 // "conversao" pra esse mesmo visitor_id, veio como convertido.
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== "GET") {
     return res.status(405).json({ erro: "Método não permitido" });
   }
@@ -66,3 +67,6 @@ export default async function handler(req, res) {
     return res.status(500).json({ erro: "Erro interno ao listar clientes" });
   }
 }
+
+// Só com login (sessão conferida no banco, ver lib/auth.js).
+export default comLogin(handler);

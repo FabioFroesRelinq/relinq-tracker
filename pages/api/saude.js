@@ -1,5 +1,6 @@
 import { getPool } from "../../lib/db";
 import { metaValida, lerEsperados, esperadosPadrao, ehFrequente } from "../../lib/perfil";
+import { comLogin } from "../../lib/auth";
 
 // Limites (em minutos desde o último evento) pro semáforo de cada LP.
 const LIMITE_OK_MIN = 60; // até 1 h: recebendo dados
@@ -58,7 +59,7 @@ function numero(v) {
   return Number(v) || 0;
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== "GET") {
     return res.status(405).json({ erro: "Método não permitido" });
   }
@@ -223,3 +224,6 @@ export default async function handler(req, res) {
     return res.status(500).json({ erro: "Erro interno ao calcular a saúde do tracking" });
   }
 }
+
+// Só com login (sessão conferida no banco, ver lib/auth.js).
+export default comLogin(handler);

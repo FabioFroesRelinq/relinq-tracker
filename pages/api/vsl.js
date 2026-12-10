@@ -1,6 +1,7 @@
 import { getPool } from "../../lib/db";
 import { origemDoEvento, rotuloDaOrigem } from "../../lib/origem";
 import { lerMetas, gravarMetas } from "../../lib/vsl";
+import { comLogin } from "../../lib/auth";
 
 // Aba /vsl: tudo de uma VSL (um video_id dentro de uma LP) no período —
 // funil visita → play → pitch → CTA → conversão, curva de retenção, quanto
@@ -462,7 +463,7 @@ async function responderPut(req, res, pool) {
   return res.status(200).json({ ok: true });
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   const pool = getPool();
   try {
     if (req.method === "GET") return await responderGet(req, res, pool);
@@ -473,3 +474,6 @@ export default async function handler(req, res) {
     return res.status(500).json({ erro: "Erro interno ao calcular a VSL" });
   }
 }
+
+// Só com login (sessão conferida no banco, ver lib/auth.js).
+export default comLogin(handler);

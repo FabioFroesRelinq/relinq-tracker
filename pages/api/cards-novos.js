@@ -1,4 +1,5 @@
 import { getPool } from "../../lib/db";
+import { comLogin } from "../../lib/auth";
 
 // Evento que dispara o aviso. Sem dados pessoais: só LP, origem e "há quanto tempo".
 const TIPO_AVISO = "card_criado";
@@ -44,7 +45,7 @@ function montar(linha, sites) {
 //   sem "desde"   -> devolve só o último id (ponto de partida; não avisa nada antigo)
 //   ?desde=<id>   -> cards criados depois desse id (últimos 30 min)
 //   &recentes=1   -> junta os últimos cards de hoje (faixa do modo TV)
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== "GET") {
     return res.status(405).json({ erro: "Método não permitido" });
   }
@@ -119,3 +120,6 @@ export default async function handler(req, res) {
     return res.status(500).json({ erro: "Erro interno ao buscar cards novos" });
   }
 }
+
+// Só com login (sessão conferida no banco, ver lib/auth.js).
+export default comLogin(handler);
