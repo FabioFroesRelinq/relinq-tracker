@@ -65,7 +65,10 @@ uma nova publicação.
 ## Como adicionar uma LP nova
 
 1. No painel, vá em **"+ Cadastrar LP"** e registre o nome (e domínio,
-   opcional). Isso gera um `slug` único (ex: `relinq-beauty`).
+   opcional). Isso gera um `slug` único (ex: `relinq-beauty`). Se a mesma LP
+   roda em mais de um endereço, ponha todos no campo **Domínio**, separados
+   por vírgula (ex: `app.relinqbeauty.com.br, app.relinq.com.br`): vale pro
+   Clarity, pra origem das visitas e pros eventos do GTM.
 
 2. Cole essa única linha antes do `</body>` da LP:
    ```html
@@ -711,7 +714,8 @@ Os mesmos números aparecem em mais dois lugares:
 
 - **Painel por LP**, na seção "Comportamento na página (Clarity)": rolagem,
   tempo ativo e sinais de frustração da LP escolhida. As páginas de cada LP
-  são reconhecidas pelo campo **Domínio** do cadastro, e os números são
+  são reconhecidas pelo campo **Domínio** do cadastro (aceita mais de um,
+  separados por vírgula), e os números são
   sempre da última coleta (24h), não do período filtrado no painel.
 - **Jornada**: além da lista de clientes (quem tem cadastro), a opção
   **Todos os visitantes** lista todo mundo do período (24h, 7, 30 ou 90

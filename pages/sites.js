@@ -160,7 +160,7 @@ export default function CadastroSites() {
           onChange={function (e) {
             setDominio(e.target.value);
           }}
-          placeholder="Ex: beauty.relinq.com"
+          placeholder="Ex: beauty.relinq.com (mais de um: separe por vírgula)"
         />
 
         <label>Cor de destaque (opcional)</label>
@@ -251,6 +251,7 @@ export default function CadastroSites() {
               onChange={function (e) {
                 setEditando(Object.assign({}, editando, { dominio: e.target.value }));
               }}
+              placeholder="Mais de um domínio: separe por vírgula"
             />
 
             <label>Cor de destaque</label>
