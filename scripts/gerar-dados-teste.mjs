@@ -156,8 +156,11 @@ function navegar(s) {
 
 function sessaoProduto(s) {
   if (!navegar(s)) return;
+  // VSL de 95s, como o tracker.js manda: duração no play, marcos de 10% e,
+  // ao sair da página, o segundo exato em que a pessoa parou (video_assistido).
+  let assistiu = 0;
   if (chance(0.35)) {
-    ev(s, "video_play", { video: "video-hero", depois: entre(5, 30) });
+    ev(s, "video_play", { video: "video-hero", valor: 95, depois: entre(5, 30) });
     let p = 0;
     while (p < 100 && chance(p < 30 ? 0.9 : 0.8)) {
       p += 10;
@@ -165,10 +168,14 @@ function sessaoProduto(s) {
     }
     if (p === 100) ev(s, "video_complete", { video: "video-hero", valor: 95, depois: 1 });
     else if (chance(0.6)) ev(s, "video_pause", { video: "video-hero", valor: Math.round(p * 0.95), depois: 2 });
+    const parou = p === 100 ? 95 : Math.min(94, Math.round(p * 0.95 + rand() * 9.5));
+    if (chance(0.85)) ev(s, "video_assistido", { video: "video-hero", valor: parou, depois: 1 });
+    assistiu = p;
   }
   if (chance(0.22)) ev(s, "clique_cta", { rotulo: um(["Testar grátis por 7 dias", "Ver planos", "Começar agora"]) });
   if (chance(0.1)) ev(s, "clique_whatsapp", { rotulo: um(["Falar com consultor", "Botão flutuante"]) });
-  const checkout = chance(0.07) && ev(s, "clique_checkout", { rotulo: um(["Assinar Pro", "Assinar Essencial"]) });
+  // Quem assiste até a oferta clica bem mais no checkout.
+  const checkout = chance(assistiu >= 60 ? 0.18 : 0.05) && ev(s, "clique_checkout", { rotulo: um(["Assinar Pro", "Assinar Essencial"]) });
   if (checkout ? chance(0.55) : chance(0.015)) {
     const p = pessoaFalsa();
     ev(s, "conversao", { rotulo: p.email, pagina: "/obrigado", depois: entre(60, 400) });

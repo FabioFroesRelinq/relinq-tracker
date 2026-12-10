@@ -17,6 +17,7 @@ const GRUPOS = [
     itens: [
       { href: "/", rotulo: "Painel por LP", icone: "painel" },
       { href: "/visao-geral", rotulo: "Visão geral", icone: "comparar" },
+      { href: "/vsl", rotulo: "VSL", icone: "play" },
       { href: "/relatorios", rotulo: "Relatórios", icone: "relatorios" },
       { href: "/clarity", rotulo: "Clarity", icone: "olho" },
     ],

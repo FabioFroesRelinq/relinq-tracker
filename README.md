@@ -35,6 +35,7 @@ uma nova publicação.
    mysql -u root -p relinq_tracker_db < db/migration-10.sql  # origem do visitante (opcional)
    mysql -u root -p relinq_tracker_db < db/migration-11.sql  # aba Clarity: coletas da API do Microsoft Clarity (opcional)
    mysql -u root -p relinq_tracker_db < db/migration-12.sql  # liga o visitante do tracker ao do GTM (opcional, só pra sites com GTM)
+   mysql -u root -p relinq_tracker_db < db/migration-13.sql  # aba VSL: pitch, valor da conversão e metas de cada VSL (opcional)
    ```
    Na Hostinger (via phpMyAdmin), é o mesmo conteúdo, só sem os comandos
    `CREATE DATABASE`/`USE` — cole direto com o banco certo já selecionado.
@@ -142,6 +143,43 @@ com `data-plano="Nome"` num elemento em volta do botão, mas isso raramente
 No painel, cada vídeo (YouTube ou nativo) aparece junto, com total de
 plays, taxa de conclusão, duração média assistida e a curva de retenção
 por marco de 10%.
+
+Além disso, o `video_play` leva a duração do vídeo em segundos (`valor`) e,
+quando a pessoa sai da página ou troca de aba, o tracker manda
+`video_assistido` com o segundo mais longe que ela alcançou. É isso que dá
+a retenção exata da aba VSL (abaixo). Plays registrados por um tracker.js
+antigo continuam valendo, só que medidos pelos marcos de 10%.
+
+### Aba VSL (`/vsl`): continuar ou não com o tráfego
+
+Uma tela por VSL (um vídeo dentro de uma LP; o seletor do topo lista as
+que tiveram play no período), com tudo o que decide se o tráfego vale a
+pena:
+
+- **Veredito**: informe o investimento em anúncio do período e o painel
+  calcula custo por conversão, receita, ROAS e resultado, e diz se é pra
+  manter, otimizar ou parar. O investimento fica salvo só no navegador,
+  por VSL e período.
+- **Funil**: visitou → deu play → chegou no pitch → clicou no CTA →
+  converteu, cada etapa comparada com a meta e com o maior gargalo
+  apontado (e o que costuma resolver).
+- **Curva de retenção**: % de quem deu play que ainda assistia em cada
+  ponto do vídeo, com a linha do pitch e os trechos onde mais gente sai.
+- **Conversão por quanto assistiu**: mostra se quem chega na oferta compra
+  mais do que quem sai antes.
+- **Por origem do tráfego**: fonte, campanha (`utm_campaign`), criativo
+  (`utm_content`) e dispositivo, cada um com taxa de play, retenção no
+  pitch, cliques e conversões. Com o investimento de cada linha, mostra
+  CPA, ROAS e se aquela campanha ou criativo se paga.
+- **Dia a dia**: cada pessoa conta no dia da primeira visita.
+
+Em **Configurar VSL** (precisa da `migration-13.sql`) informe o momento do
+pitch (ex: `14:32`), o valor de cada conversão em R$, qual clique é o CTA,
+qual evento é a conversão e as metas de cada etapa. As metas padrão (play
+50%, pitch 20%, CTA 10%, conversão do clique 20%, ROAS 1) são só ponto de
+partida: troque pelos números das VSLs que já deram certo. A conversão é
+procurada em qualquer LP nossa (ex: checkout em outro domínio) para as
+pessoas que visitaram a VSL.
 
 ---
 
