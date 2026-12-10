@@ -359,7 +359,7 @@ do funil da aba **Onboarding**: quantos chegaram em cada etapa, quantos
 concluíram, tempo médio, onde cada pessoa parou e taxa de conclusão.
 
 ```html
-<script src="https://SEU-DOMINIO/tracker.js" data-site="relinq-sales-form" data-inlead="on"></script>
+<script src="https://SEU-DOMINIO/tracker.js" data-site="relinq-sales-form" data-inlead="on" data-capturar-cadastro="true"></script>
 ```
 
 Como funciona: a InLead empurra `{event: "StepView", stepIndex, stepName}`
@@ -379,8 +379,29 @@ GTM, o mesmo evento que vai pra Meta, traduzido pra `quiz_finalizado`
 cadastrada em `/sites` com o domínio dela (ex: `form.relinqsales.com.br`) e
 estar em `GTM_SITES_PERMITIDOS`. Ver "Sites que usam GTM".
 
+**Cadastro de quem preenche (`data-capturar-cadastro="true"`).** A InLead
+manda em `content` tudo o que a pessoa respondeu até ali. O tracker tira
+dali **só** o que identifica quem preenche e manda como `dados_cadastro`,
+o mesmo evento do onboarding do app. Isso alimenta o card **Cadastro** e a
+**lista de pessoas** da Jornada (busca por e-mail, nome ou celular). O
+campo é reconhecido pelo nome que ele tem no funil:
+
+| No painel | Campo da InLead |
+|---|---|
+| `email` | qualquer resposta com formato de e-mail |
+| `celular` | nome com `tel`, `fone`, `phone`, `cel`, `whats` ou `zap`; vira `+55DDDNÚMERO` (com `+`, mantém o país digitado) |
+| `nome_responsavel` | nome com `nome` ou `name` (sem ser de empresa) |
+| `negocio` | nome com `empresa`, `negocio`, `company`, `loja`, `fantasia` ou `razao` |
+
+- O dado é enviado assim que aparece preenchido (na etapa seguinte), não
+  só no envio do formulário. Então **quem preenche e desiste antes do fim
+  também fica registrado**.
+- As outras respostas do quiz não são enviadas.
+- Se o funil usar um nome de campo fora dessa lista, o dado não é
+  capturado. Renomeie o campo na InLead (ex: `whatsapp`, `email`, `nome`).
+- Sem `data-capturar-cadastro="true"`, nada do `content` é lido.
+
 Com o modo ligado:
-- nada do `content` da InLead (respostas, e-mail, telefone) é lido;
 - o resto do dataLayer não é copiado (sem `quiz_stepview`, `quiz_formsubmit`);
 - **renomear uma etapa** na InLead cria uma linha nova no funil a partir
   dali (o nome faz parte do evento).
