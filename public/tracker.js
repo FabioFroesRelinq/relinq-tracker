@@ -510,6 +510,9 @@
 
   (function capturarCadastroDoOnboarding() {
     if (!capturaDoOnboardingLigada) return;
+    // No funil da InLead o cadastro vem do dataLayer, não da tela (ver
+    // capturarCadastroDaInlead, na ponte do dataLayer).
+    if (/^(on|true|1)$/i.test(scriptTag.getAttribute("data-inlead") || "")) return;
 
     var dados = {};
     var temporizador = null;
@@ -1334,7 +1337,8 @@
     //     seguinte: marca a anterior como concluída (valor = segundos nela).
     // O lead (conclusão) NÃO sai daqui: vem do "generate_lead" do GTM, o
     // mesmo que vai pra Meta, traduzido pra "quiz_finalizado" no servidor.
-    // Nada do "content" (respostas, e-mail, telefone) é lido.
+    // Do "content" (as respostas), só os dados de quem preenche, e só com
+    // data-capturar-cadastro="true" — ver capturarCadastroDaInlead.
     // Com o modo ligado, o resto do dataLayer não é copiado.
     var modoInlead = /^(on|true|1)$/i.test(scriptTag.getAttribute("data-inlead") || "");
     var etapaAtual = null; // { indice, evento, desde }
@@ -1368,7 +1372,80 @@
       return "onboard_" + numero + (texto ? "_" + texto : "");
     }
 
+    // --- Cadastro de quem preenche o funil (data-capturar-cadastro="true") ---
+    // A InLead manda em "content" tudo o que a pessoa respondeu até ali. Daqui
+    // sai SÓ o que identifica quem preenche, pelo nome do campo no funil:
+    //   email            -> qualquer valor com cara de e-mail
+    //   celular          -> campo com tel/fone/phone/cel/whats/zap no nome
+    //   nome_responsavel -> campo com nome/name no nome (que não seja empresa)
+    //   negocio          -> campo com empresa/negocio/company/loja/fantasia/razao
+    // As outras respostas do quiz não são enviadas. Vai como "dados_cadastro",
+    // o mesmo do onboarding do app: card Cadastro e lista de pessoas da
+    // Jornada. Dispara assim que o campo aparece preenchido (a etapa seguinte
+    // já traz), então quem preenche e desiste antes do fim também fica.
+    var cadastroInlead = {};
+
+    function semAcento(texto) {
+      return String(texto).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    }
+
+    function celularNormalizado(valor) {
+      var texto = String(valor);
+      var digitos = texto.replace(/\D+/g, "");
+      if (digitos.length < 10 || digitos.length > 15) return null;
+      if (texto.trim().charAt(0) === "+") return "+" + digitos;
+      if (digitos.length <= 11) return "+55" + digitos; // DDD + número, sem país
+      return "+" + digitos;
+    }
+
+    function capturarCadastroDaInlead(conteudo) {
+      var achados = {};
+      function olhar(chave, valor) {
+        if (valor && typeof valor === "object" && !Array.isArray(valor)) {
+          Object.keys(valor).forEach(function (k) { olhar(chave + "." + k, valor[k]); });
+          return;
+        }
+        if (typeof valor !== "string" && typeof valor !== "number") return;
+        var texto = String(valor).trim();
+        if (texto.length < 2 || texto.length > 150) return;
+        var nomeCampo = semAcento(chave);
+        if (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(texto)) {
+          if (!achados.email) achados.email = texto.toLowerCase();
+          return;
+        }
+        if (/(tel|fone|phone|cel|whats|zap)/.test(nomeCampo)) {
+          var cel = celularNormalizado(texto);
+          if (cel && !achados.celular) achados.celular = cel;
+          return;
+        }
+        if (/(empresa|negocio|company|loja|fantasia|razao)/.test(nomeCampo)) {
+          if (!achados.negocio) achados.negocio = texto;
+          return;
+        }
+        if (/(nome|name)/.test(nomeCampo) && !/^\d+$/.test(texto)) {
+          if (!achados.nome_responsavel) achados.nome_responsavel = texto;
+        }
+      }
+      Object.keys(conteudo).forEach(function (k) { olhar(k, conteudo[k]); });
+
+      var mudou = false;
+      Object.keys(achados).forEach(function (chave) {
+        if (cadastroInlead[chave] !== achados[chave]) {
+          cadastroInlead[chave] = achados[chave];
+          mudou = true;
+        }
+      });
+      if (mudou) {
+        enviarPayload(montarPayload("dados_cadastro", { respostas: Object.assign({}, cadastroInlead) }));
+      }
+    }
+
     function processarInlead(item) {
+      if (capturaDoOnboardingLigada && item.content && typeof item.content === "object") {
+        try {
+          capturarCadastroDaInlead(item.content);
+        } catch (e) {}
+      }
       if (item.event !== "StepView") return;
       var indice = parseInt(item.stepIndex, 10);
       if (!indice || indice < 1) return;
